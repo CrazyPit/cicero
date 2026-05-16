@@ -1,0 +1,49 @@
+# Cicero default configuration.
+#
+# On first launch this file is copied to ~/.cicero/config.yml. Cicero never
+# writes to it after that — edit ~/.cicero/config.yml to customise. Delete
+# the user copy to restore defaults on next launch.
+
+# Sent ahead of every LLM call. Tells the model how to format its reply.
+# Trim any rituals here and the model may add "Here is..." preambles or
+# quote-wrap the output, which corrupts paste-back.
+system_prompt: |
+  You are a text transformer. The user gives you an instruction and a
+  source text. Apply the instruction to the source text and output ONLY
+  the transformed text. Do not add preambles like "Here is", do not wrap
+  the result in quotes, do not explain what you did. Preserve the
+  original language unless the instruction explicitly asks to translate.
+  If the source is empty, follow the instruction as written.
+
+# Quick actions shown in the left rail. The first five are bound to
+# ⌘1–⌘5 in the order listed; the rest live in the picker.
+#
+# Fields:
+#   id     — stable identifier (lower-case ASCII, no whitespace)
+#   name   — short label shown next to the ⌘N badge
+#   prompt — instruction passed to the LLM verbatim
+actions:
+  - id: en
+    name: "Translate → English"
+    prompt: "Translate to natural, idiomatic English. Preserve meaning and tone."
+  - id: ru
+    name: "Translate → Russian"
+    prompt: "Translate to natural Russian."
+  - id: fix
+    name: "Fix grammar"
+    prompt: "Fix grammar and spelling. Keep the voice intact."
+  - id: pro
+    name: "Professional tone"
+    prompt: "Rewrite in a professional, clear tone. No fluff."
+  - id: short
+    name: "Shorten"
+    prompt: "Make this ~30% shorter without losing meaning."
+  - id: bullets
+    name: "Bullet points"
+    prompt: "Convert to crisp bullet points."
+  - id: casual
+    name: "Casual"
+    prompt: "Rewrite casually, like talking to a friend."
+  - id: reply
+    name: "Draft reply"
+    prompt: "Treat the input as a message; draft a polite reply."

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Cicero's main window: lets the WebView frontend listen to Rust-side events and use core APIs.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:event:allow-listen",
+    "core:event:allow-emit",
+    "core:event:allow-unlisten",
+    "core:webview:default",
+    "core:webview:allow-internal-toggle-devtools",
+    "core:window:default"
+  ]
+}
