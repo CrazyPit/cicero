@@ -2,6 +2,12 @@
 lint = "clippy --all-targets --all-features"
 deps-unused = "machete"
 
+# Produce a distributable macOS bundle: target/release/bundle/macos/Cicero.app
+# and target/release/bundle/dmg/Cicero_<version>_<arch>.dmg (with the drag-to-
+# Applications layout). Requires `cargo install tauri-cli --version "^2.0"
+# --locked` once. See README.md → "Distribution build".
+dist = "tauri build"
+
 # Strict audit mode for this macOS-only Tauri app.
 #
 # The ignored advisories are currently pulled transitively by Tauri:

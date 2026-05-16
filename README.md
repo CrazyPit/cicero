@@ -18,6 +18,22 @@ cargo run
 
 The first launch creates `~/.cicero/config.yml` from the bundled default. Edit that file (or use the in-app Settings via ⌘,) to customise the system prompt and quick-action library.
 
+## Distribution build
+
+To produce a draggable macOS bundle (`.app` plus a `.dmg` with the standard "drag the icon into Applications" layout), install the Tauri CLI once and then run the `dist` alias:
+
+```sh
+cargo install tauri-cli --version "^2.0" --locked   # one-time
+cargo dist
+```
+
+`cargo dist` is an alias defined in `.cargo/config.toml` that runs `cargo tauri build`. Output (all under `target/`, which is gitignored):
+
+- `target/release/bundle/macos/Cicero.app` — the application bundle. Drag into `/Applications`.
+- `target/release/bundle/dmg/Cicero_<version>_<arch>.dmg` — the disk image. Open it and drag `Cicero.app` onto the `Applications` shortcut as you would for any other Mac app.
+
+The build is unsigned. On first launch macOS shows the "from an unidentified developer" dialog — right-click the app → **Open** → **Open** once and the warning goes away for that copy. Code signing and notarisation are on the polish list.
+
 ## Permissions
 
 Cicero captures the user's selection by posting a synthetic ⌘C against the frontmost application and reading the resulting pasteboard, then pastes the transformed result back the same way. macOS therefore requires two privileges to be granted to the running binary in **System Settings → Privacy & Security**:
