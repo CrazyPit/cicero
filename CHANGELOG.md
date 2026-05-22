@@ -5,7 +5,7 @@ All notable changes to Cicero are recorded here. The format follows
 project intends to follow [Semantic Versioning](https://semver.org/)
 once it carries a real version.
 
-## [Unreleased]
+## [0.2.0] — 2026-05-22
 
 ### Added
 
