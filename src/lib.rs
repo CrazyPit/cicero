@@ -113,6 +113,8 @@ pub fn run() {
             ui::get_actions,
             ui::get_config,
             ui::update_config,
+            ui::get_agent_options,
+            ui::update_agent_settings,
             ui::submit_prompt,
             ui::cancel_generation,
             ui::paste_back,

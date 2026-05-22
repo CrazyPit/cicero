@@ -2,7 +2,7 @@
 
 A hotkey-driven text transformer for macOS. Select text in any application, press a global hotkey, and a floating window opens with the selection already loaded. Type an instruction or press ⌘1–⌘9 to fire a preconfigured action (translate, fix grammar, rewrite, shorten, …). The output streams in; plain Enter pastes it back over the original selection.
 
-Built in Rust on top of Tauri 2. The LLM backend currently shells out to the [`claude`](https://docs.claude.com/claude-code) CLI (Opus, effort medium), so no API key is needed — the same Claude subscription you log in to in the terminal is reused.
+Built in Rust on top of Tauri 2. The LLM backend shells out to one of three console agents — **Claude Code**, **OpenAI Codex**, or **Cursor Agent** — picked from a dropdown in the header. No API key needed: Cicero reuses whichever subscription you have already logged into for each CLI.
 
 ## Build & run
 
@@ -10,13 +10,34 @@ Requirements:
 
 - macOS 12 or later.
 - A recent stable Rust toolchain (`rustup install stable`).
-- The `claude` CLI on `$PATH`, signed in once interactively (`claude /login`).
+- At least one of the supported agent CLIs on `$PATH`, signed in once interactively:
+  - [`claude`](https://docs.claude.com/claude-code) — `claude /login`
+  - [`codex`](https://github.com/openai/codex) — `codex login`
+  - [`cursor-agent`](https://docs.cursor.com/en/cli/overview) — `cursor-agent login`
 
 ```sh
 cargo run
 ```
 
 The first launch creates `~/.cicero/config.yml` from the bundled default. Edit that file (or use the in-app Settings via ⌘,) to customise the system prompt and quick-action library.
+
+## Switching agent / model / effort
+
+The header carries three dropdowns:
+
+```
+● Cicero    [claude ▾]  ·  [opus ▾]  ·  [medium ▾]    ⚙
+```
+
+Click any pill to change it. Every change is persisted to `~/.cicero/config.yml` immediately and used on the next prompt.
+
+- **Agent** — `claude`, `codex`, `cursor`. Switching the agent resets the model and effort to that agent's defaults so an incompatible model never carries across.
+- **Model** — depends on the agent. Claude and Codex have small curated lists; Cursor's list is fetched live via `cursor-agent models` (≈100 model variants from Anthropic, OpenAI, Google, xAI, Moonshot).
+- **Effort** — Claude: `low | medium | high | xhigh | max`. Codex: `minimal | low | medium | high`. Hidden for Cursor, which encodes the same idea as a model-name suffix (`-thinking`, `-high`, `-fast`, …).
+
+### Codex on a ChatGPT subscription
+
+When the `codex` CLI is signed into a ChatGPT account (as opposed to an OpenAI API key), the OpenAI backend currently only accepts **`gpt-5.5`** as the model — every other id we tested (`gpt-5`, `gpt-5-codex`, `o3`, `o4-mini`, …) is rejected with `invalid_request_error`. Cicero detects this from `~/.codex/auth.json` and limits the model picker accordingly. To unlock the full surface, log Codex out and back in with `codex login --api-key …`.
 
 ## Distribution build
 
@@ -63,24 +84,29 @@ The first time Cicero needs either, macOS will prompt. Unsigned dev builds lose 
 
 ```
 src/
-  domain/      Pure data types (QuickAction).
+  domain/      Pure data types (AgentKind, QuickAction).
   config/      ~/.cicero/config.yml loader / writer.
   platform/    macOS I/O: clipboard, synthetic keystrokes, NSWorkspace.
-  llm/         LlmProvider trait + the claude-CLI implementation.
+  llm/
+    mod.rs        LlmProvider trait + build_provider factory.
+    process.rs    Shared subprocess + JSONL stream driver.
+    claude_cli.rs Claude-specific argv + stream parser.
+    codex_cli.rs  Codex-specific argv + stream parser + auth detection.
+    cursor_cli.rs Cursor-specific argv + stream parser + live model fetch.
   app/         AppState shared across handlers.
   ui/          Tauri commands exposed to the WebView.
   lib.rs       Composition root.
   main.rs      Binary entry point.
-config/default.yml      Bundled default config (copied on first run).
+config/default.yml          Bundled default config (copied on first run).
 capabilities/default.json   Tauri 2 capability grants for the WebView.
-dist/index.html         The frontend — vanilla HTML/CSS/JS, no build step.
+dist/index.html             The frontend — vanilla HTML/CSS/JS, no build step.
 ```
 
-See [`CLAUDE.md`](./CLAUDE.md) for the engineering rules this codebase follows and [`DESIGN.md`](./DESIGN.md) for the product rationale.
+See [`CLAUDE.md`](./CLAUDE.md) for the engineering rules this codebase follows, [`DESIGN.md`](./DESIGN.md) for the product rationale, and [`CHANGELOG.md`](./CHANGELOG.md) for the per-iteration history.
 
 ## Status
 
-Prototype. The core capture → transform → paste-back loop works. Streaming output, cancellation, quick actions, and an in-app settings editor are wired up. What is deliberately not done yet: recent-inputs history, light/warm themes, refine flow, in-app system-prompt editing, per-action model / shortcut overrides, code signing.
+Prototype. The core capture → transform → paste-back loop works across all three agents. Streaming output, cancellation, quick actions, in-app settings editor, and header agent/model/effort pickers are wired up. What is deliberately not done yet: recent-inputs history, light/warm themes, refine flow, in-app system-prompt editing, per-action model / shortcut overrides, code signing.
 
 ## Licence
 

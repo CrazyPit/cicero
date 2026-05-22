@@ -217,6 +217,30 @@
       .icon-btn:hover { background: var(--tab-hover-bg); color: var(--fg); }
       .header-right { display: flex; align-items: center; gap: 8px; }
 
+      /* Header pickers — agent / model / effort */
+      .header-pills {
+        display: flex; align-items: center; gap: 6px;
+        margin-left: 10px;
+      }
+      .pill-select {
+        all: unset;
+        cursor: pointer;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 10.5px;
+        font-family: var(--mono);
+        letter-spacing: 0.2px;
+        color: var(--muted);
+        background: transparent;
+        border: 1px solid transparent;
+        transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+      }
+      .pill-select:hover { color: var(--fg); background: var(--tab-hover-bg); }
+      .pill-select:focus { color: var(--fg); border-color: var(--divider); }
+      .pill-select option { background: #2a2a2e; color: var(--fg); }
+      .pill-select.hidden { display: none; }
+      .header-sep { color: var(--muted); opacity: 0.5; font-size: 10.5px; }
+
       /* View toggle: only one of .view-main / .view-settings is visible. */
       .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
       body[data-view="main"]     .view-settings { display: none; }
@@ -349,8 +373,13 @@
       <div class="brand">
         <span class="dot"></span>
         <strong>Cicero</strong>
-        <span class="sep">·</span>
-        <span class="model">claude-opus · effort medium</span>
+      </div>
+      <div class="header-pills">
+        <select id="agent-picker" class="pill-select" title="Agent"></select>
+        <span class="header-sep">·</span>
+        <select id="model-picker" class="pill-select" title="Model"></select>
+        <span id="effort-sep" class="header-sep">·</span>
+        <select id="effort-picker" class="pill-select" title="Effort"></select>
       </div>
       <div class="header-right">
         <div id="status-slot"></div>
@@ -460,6 +489,10 @@
         const settingsActionList = document.getElementById("settings-action-list");
         const settingsEditor = document.getElementById("settings-editor");
         const addActionBtn = document.getElementById("add-action");
+        const agentPicker = document.getElementById("agent-picker");
+        const modelPicker = document.getElementById("model-picker");
+        const effortPicker = document.getElementById("effort-picker");
+        const effortSep = document.getElementById("effort-sep");
 
         /** Max number of actions that get a keyboard shortcut (⌘1–⌘9). */
         const MAX_CMD_BOUND = 9;
@@ -901,8 +934,66 @@
           }
         });
 
+        // ─── agent / model / effort pickers ───────────────────
+        function renderAgentOptions(opts) {
+          fillSelect(agentPicker, opts.agents.map(a => ({ value: a.id, label: a.name })), opts.agent);
+          // Models now arrive as {id, label} pairs (label may differ from id for Cursor).
+          fillSelect(modelPicker, opts.models.map(m => ({ value: m.id, label: m.label })), opts.model);
+          if (opts.efforts && opts.efforts.length > 0) {
+            fillSelect(
+              effortPicker,
+              opts.efforts.map(e => ({ value: e, label: e })),
+              opts.effort || opts.efforts[0]
+            );
+            effortPicker.classList.remove("hidden");
+            effortSep.classList.remove("hidden");
+          } else {
+            effortPicker.classList.add("hidden");
+            effortSep.classList.add("hidden");
+          }
+        }
+        function fillSelect(selectEl, options, selected) {
+          selectEl.innerHTML = "";
+          for (const { value, label } of options) {
+            const opt = document.createElement("option");
+            opt.value = value;
+            opt.textContent = label;
+            if (value === selected) opt.selected = true;
+            selectEl.appendChild(opt);
+          }
+        }
+        async function loadAgentOptions() {
+          try {
+            const opts = await invoke("get_agent_options");
+            console.log("[cicero] agent options:", opts);
+            renderAgentOptions(opts);
+          } catch (err) {
+            console.error("[cicero] get_agent_options failed", err);
+          }
+        }
+        async function updateAgentSettings(patch) {
+          try {
+            const opts = await invoke("update_agent_settings", patch);
+            renderAgentOptions(opts);
+          } catch (err) {
+            console.error("[cicero] update_agent_settings failed", err);
+            alert("Settings update failed: " + err);
+            loadAgentOptions();
+          }
+        }
+        agentPicker.addEventListener("change", () => {
+          updateAgentSettings({ agent: agentPicker.value });
+        });
+        modelPicker.addEventListener("change", () => {
+          updateAgentSettings({ model: modelPicker.value });
+        });
+        effortPicker.addEventListener("change", () => {
+          updateAgentSettings({ effort: effortPicker.value });
+        });
+
         // ─── boot ─────────────────────────────────────────────
         loadActions();
+        loadAgentOptions();
         fetchPendingSelection();
         updateSourceMeta();
         updatePromptHint();

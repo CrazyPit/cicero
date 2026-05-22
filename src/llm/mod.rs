@@ -20,10 +20,15 @@
 //! resulting EOF on stdout, emits a `Cancelled` event and exits.
 
 pub mod claude_cli;
+pub mod codex_cli;
+pub mod cursor_cli;
+pub mod process;
 
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
+
+use crate::domain::AgentKind;
 
 /// A single request to the LLM.
 #[derive(Debug, Clone)]
@@ -103,4 +108,27 @@ pub trait LlmProvider: Send + Sync {
     ///
     /// Returns immediately. The actual work happens on a worker thread.
     fn submit(&self, request: LlmRequest, sink: Box<dyn LlmSink>) -> LlmHandle;
+}
+
+/// Build the concrete [`LlmProvider`] for the given agent configuration.
+///
+/// `effort` is ignored for agents that do not support an effort flag
+/// (Cursor encodes it in the model name instead).
+#[must_use]
+pub fn build_provider(
+    agent: AgentKind,
+    model: String,
+    effort: Option<String>,
+) -> Box<dyn LlmProvider> {
+    match agent {
+        AgentKind::Claude => Box::new(claude_cli::ClaudeCli::new(
+            model,
+            effort.unwrap_or_else(|| agent.default_effort().unwrap_or("medium").to_owned()),
+        )),
+        AgentKind::Codex => Box::new(codex_cli::CodexCli::new(
+            model,
+            effort.unwrap_or_else(|| agent.default_effort().unwrap_or("medium").to_owned()),
+        )),
+        AgentKind::Cursor => Box::new(cursor_cli::CursorCli::new(model)),
+    }
 }

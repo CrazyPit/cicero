@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::QuickAction;
+use crate::domain::{AgentKind, QuickAction};
 
 /// Bundled default config copied to the user's home directory on first
 /// launch. Living in the binary means the prototype does not need an
@@ -34,11 +34,27 @@ const CONFIG_FILE_NAME: &str = "config.yml";
 /// User-tunable configuration loaded from `~/.cicero/config.yml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
+    /// Console agent Cicero shells out to. Defaults to Claude for backward
+    /// compatibility with the original prototype config.
+    #[serde(default)]
+    pub agent: AgentKind,
+    /// Model identifier passed to the chosen agent. The set of valid
+    /// strings is per-agent; see [`AgentKind::models`].
+    #[serde(default = "default_model")]
+    pub model: String,
+    /// Effort / reasoning level. `None` means "use the agent's default",
+    /// and is required for agents that have no effort concept (Cursor).
+    #[serde(default)]
+    pub effort: Option<String>,
     /// Sent as the LLM's system prompt before every transformation.
     pub system_prompt: String,
     /// All configured quick actions, in display order. The first nine
     /// get ⌘1–⌘9 keyboard bindings; the rest are mouse-only.
     pub actions: Vec<QuickAction>,
+}
+
+fn default_model() -> String {
+    AgentKind::default().default_model().to_owned()
 }
 
 impl Config {

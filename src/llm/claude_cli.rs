@@ -1,19 +1,11 @@
 //! [`LlmProvider`] backed by the `claude` CLI binary.
 //!
-//! Cicero shells out to `claude --print --output-format stream-json
-//! --include-partial-messages --verbose ...` and re-emits the per-token
-//! deltas as [`LlmEvent::Chunk`]. The user is expected to be logged in
-//! interactively with `claude /login` once; we deliberately do **not**
-//! pass `--bare`, because that mode strips keychain auth and refuses to
-//! run on a subscription account.
-//!
-//! ## Why subprocess?
-//! The user has chosen to delegate to the Claude Code CLI for now, in
-//! preference to a direct API call. That trades cold-start latency
-//! (~1.5 – 2 s while the CLI loads MCP servers and skills) for the
-//! convenience of reusing their subscription. The trait boundary in
-//! [`super::LlmProvider`] makes it cheap to swap in a `reqwest`-based
-//! provider later.
+//! Drives `claude --print --output-format stream-json
+//! --include-partial-messages --verbose ...`, parses the JSONL output and
+//! re-emits per-token deltas as [`LlmEvent::Chunk`]. The user is expected
+//! to be logged in interactively with `claude /login` once. We do **not**
+//! pass `--bare` — that strips keychain auth and refuses to run on a
+//! subscription account.
 //!
 //! ## Stream format
 //! Each stdout line is a JSON object. We only react to:
@@ -26,231 +18,59 @@
 //! Every other line type (`system`, `result`, `rate_limit_event`, etc.)
 //! is ignored.
 
-#![allow(clippy::needless_pass_by_value)] // worker-thread args are moved across the spawn boundary
-
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
-use std::thread;
-
 use serde::Deserialize;
-use tracing::{debug, error, info, warn};
 
-use super::{LlmEvent, LlmHandle, LlmProvider, LlmRequest, LlmSink};
+use super::process::{ChunkParser, ParseOutcome, ProcessSpec, run};
+use super::{LlmHandle, LlmProvider, LlmRequest, LlmSink};
 
 /// Path / name of the CLI binary. Resolved via `$PATH`.
 const CLAUDE_BIN: &str = "claude";
 
 /// Concrete [`LlmProvider`] that spawns `claude --print ...`.
-pub struct ClaudeCli;
-
-impl ClaudeCli {
-    /// Construct a new provider. Stateless — safe to share via `Arc`.
-    #[must_use]
-    pub fn new() -> Self {
-        Self
-    }
+pub struct ClaudeCli {
+    model: String,
+    effort: String,
 }
 
-impl Default for ClaudeCli {
-    fn default() -> Self {
-        Self::new()
+impl ClaudeCli {
+    /// Construct a provider bound to a specific model + effort level.
+    #[must_use]
+    pub fn new(model: String, effort: String) -> Self {
+        Self { model, effort }
     }
 }
 
 impl LlmProvider for ClaudeCli {
     fn submit(&self, request: LlmRequest, sink: Box<dyn LlmSink>) -> LlmHandle {
-        let child_slot: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
-        let cancelled = Arc::new(AtomicBool::new(false));
-
-        let child_for_cancel = Arc::clone(&child_slot);
-        let cancelled_for_cancel = Arc::clone(&cancelled);
-
-        let child_for_worker = Arc::clone(&child_slot);
-        let cancelled_for_worker = Arc::clone(&cancelled);
-
-        thread::spawn(move || {
-            run_generation(request, sink, child_for_worker, cancelled_for_worker);
-        });
-
-        LlmHandle::new(Box::new(move || {
-            cancelled_for_cancel.store(true, Ordering::SeqCst);
-            let mut guard = child_for_cancel
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if let Some(mut child) = guard.take()
-                && let Err(err) = child.kill()
-            {
-                warn!(%err, "failed to kill claude subprocess on cancel");
-            }
-        }))
+        let spec = ProcessSpec {
+            binary: CLAUDE_BIN,
+            args: build_args(&self.model, &self.effort, &request.system_prompt),
+            stdin_payload: format_user_message(&request),
+            parse_chunk: chunk_parser(),
+            agent_label: "claude",
+        };
+        run(spec, sink)
     }
 }
 
-fn run_generation(
-    request: LlmRequest,
-    sink: Box<dyn LlmSink>,
-    child_slot: Arc<Mutex<Option<Child>>>,
-    cancelled: Arc<AtomicBool>,
-) {
-    let started = std::time::Instant::now();
-    info!(
-        instruction_len = request.instruction.len(),
-        source_len = request.source.len(),
-        "spawning claude"
-    );
-
-    let mut child = match spawn(&request) {
-        Ok(c) => c,
-        Err(err) => {
-            error!(%err, "spawn failed");
-            sink.emit(LlmEvent::Error {
-                message: format!("failed to spawn claude: {err}"),
-            });
-            return;
-        }
-    };
-
-    let pid = child.id();
-    info!(pid, "claude started");
-
-    if let Some(mut stdin) = child.stdin.take() {
-        let user_message = format_user_message(&request);
-        if let Err(err) = stdin.write_all(user_message.as_bytes()) {
-            error!(%err, "stdin write failed");
-            sink.emit(LlmEvent::Error {
-                message: format!("failed to write to claude stdin: {err}"),
-            });
-            let _ = child.kill();
-            return;
-        }
-        debug!(
-            user_msg_len = user_message.len(),
-            "wrote user message to stdin"
-        );
-        // Dropping `stdin` closes the pipe; without this, claude waits for
-        // more input forever.
-    }
-
-    let Some(stdout) = child.stdout.take() else {
-        sink.emit(LlmEvent::Error {
-            message: "claude stdout was not captured".into(),
-        });
-        let _ = child.kill();
-        return;
-    };
-
-    // Hand the child to the cancel slot so external cancellation can
-    // kill it.
-    {
-        let mut guard = child_slot.lock().unwrap_or_else(PoisonError::into_inner);
-        *guard = Some(child);
-    }
-
-    let reader = BufReader::new(stdout);
-    let mut line_count = 0usize;
-    let mut chunk_count = 0usize;
-    for line in reader.lines() {
-        match line {
-            Ok(raw) => {
-                line_count += 1;
-                if let Some(chunk) = parse_text_delta(&raw) {
-                    if chunk_count == 0 {
-                        info!(elapsed_ms = started.elapsed().as_millis(), "first chunk");
-                    }
-                    chunk_count += 1;
-                    sink.emit(LlmEvent::Chunk { text: chunk });
-                } else if line_count <= 3 {
-                    // Sample the first few non-delta lines for diagnosis.
-                    debug!(line = %truncate(&raw, 200), "non-delta stdout line");
-                }
-            }
-            Err(err) => {
-                debug!(%err, "claude stdout read ended");
-                break;
-            }
-        }
-    }
-    info!(
-        line_count,
-        chunk_count,
-        elapsed_ms = started.elapsed().as_millis(),
-        "stdout closed"
-    );
-
-    // Reap the child (or recover it if external cancellation already took it).
-    let exit_status = {
-        let mut guard = child_slot.lock().unwrap_or_else(PoisonError::into_inner);
-        guard.as_mut().and_then(|c| c.wait().ok())
-    };
-
-    if cancelled.load(Ordering::SeqCst) {
-        info!("emitting cancelled");
-        sink.emit(LlmEvent::Cancelled);
-    } else {
-        match exit_status {
-            Some(s) if s.success() => {
-                info!(chunk_count, "emitting done");
-                sink.emit(LlmEvent::Done);
-            }
-            Some(s) => {
-                error!(?s, "claude exited non-zero");
-                sink.emit(LlmEvent::Error {
-                    message: format!("claude exited with status {s}"),
-                });
-            }
-            None => {
-                sink.emit(LlmEvent::Error {
-                    message: "claude exited without status".into(),
-                });
-            }
-        }
-    }
-}
-
-fn truncate(s: &str, max: usize) -> String {
-    if s.len() <= max {
-        s.to_string()
-    } else {
-        let mut end = max;
-        while !s.is_char_boundary(end) && end > 0 {
-            end -= 1;
-        }
-        format!("{}…", &s[..end])
-    }
-}
-
-fn spawn(request: &LlmRequest) -> std::io::Result<Child> {
-    let args: Vec<&str> = vec![
-        "--print",
-        "--model",
-        "opus",
-        "--effort",
-        "medium",
-        "--no-session-persistence",
-        // Disable all built-in tools — we want a pure text transform.
-        "--tools",
-        "",
-        "--output-format",
-        "stream-json",
-        "--include-partial-messages",
-        "--verbose",
-        "--system-prompt",
-        &request.system_prompt,
-    ];
-    info!(
-        bin = CLAUDE_BIN,
-        args = ?args,
-        "spawning command"
-    );
-    Command::new(CLAUDE_BIN)
-        .args(&args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn()
+fn build_args(model: &str, effort: &str, system_prompt: &str) -> Vec<String> {
+    vec![
+        "--print".into(),
+        "--model".into(),
+        model.into(),
+        "--effort".into(),
+        effort.into(),
+        "--no-session-persistence".into(),
+        // Disable built-in tools — we want a pure text transform.
+        "--tools".into(),
+        String::new(),
+        "--output-format".into(),
+        "stream-json".into(),
+        "--include-partial-messages".into(),
+        "--verbose".into(),
+        "--system-prompt".into(),
+        system_prompt.into(),
+    ]
 }
 
 fn format_user_message(request: &LlmRequest) -> String {
@@ -264,7 +84,12 @@ fn format_user_message(request: &LlmRequest) -> String {
     }
 }
 
-// ─── stream-json parsing ──────────────────────────────────────────────
+fn chunk_parser() -> ChunkParser {
+    Box::new(|line: &str| match parse_text_delta(line) {
+        Some(text) => ParseOutcome::Chunk(text),
+        None => ParseOutcome::Skip,
+    })
+}
 
 #[derive(Deserialize)]
 struct OuterEvent<'a> {

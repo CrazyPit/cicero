@@ -37,3 +37,6 @@
 # Optional: per-user Cargo overrides (we DO commit .cargo/config.toml for
 # shared aliases; ignore only the per-user file if it ever exists)
 .cargo/config.toml.user
+
+# Claude session
+SESSION

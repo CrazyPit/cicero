@@ -4,6 +4,23 @@
 # writes to it after that — edit ~/.cicero/config.yml to customise. Delete
 # the user copy to restore defaults on next launch.
 
+# Console agent to shell out to. One of: claude, codex, cursor.
+#   - claude: Anthropic Claude Code CLI (the `claude` binary)
+#   - codex:  OpenAI Codex CLI          (the `codex` binary)
+#   - cursor: Cursor Agent              (the `cursor-agent` binary)
+agent: claude
+
+# Model identifier passed to the chosen agent. Valid options depend on
+# the agent — pick from the picker in the app, or see AgentKind::models.
+model: opus
+
+# Reasoning / effort level. Omit (or set to ~) for agents that have no
+# effort concept (Cursor uses model-name suffixes like `-thinking`
+# instead). Valid options depend on the agent:
+#   - claude: low | medium | high | xhigh | max
+#   - codex:  minimal | low | medium | high
+effort: medium
+
 # Sent ahead of every LLM call. Tells the model how to format its reply.
 # Trim any rituals here and the model may add "Here is..." preambles or
 # quote-wrap the output, which corrupts paste-back.

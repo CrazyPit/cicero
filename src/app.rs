@@ -10,6 +10,7 @@ use std::sync::{Mutex, PoisonError};
 use crate::config::Config;
 use crate::domain::QuickAction;
 use crate::llm::LlmHandle;
+use crate::llm::cursor_cli::CursorModel;
 use crate::platform::Pid;
 
 /// Process-wide state shared between every async/sync handler.
@@ -30,6 +31,9 @@ pub struct AppState {
     /// by the settings view (which then persists the new value to
     /// `~/.cicero/config.yml`).
     config: Mutex<Config>,
+    /// Cached output of `cursor-agent models`. Populated on first need
+    /// (the call takes a second or two); cleared by [`Self::invalidate_cursor_models`].
+    cursor_models: Mutex<Option<Vec<CursorModel>>>,
 }
 
 impl AppState {
@@ -41,7 +45,26 @@ impl AppState {
             pending_selection: Mutex::new(None),
             current_generation: Mutex::new(None),
             config: Mutex::new(config),
+            cursor_models: Mutex::new(None),
         }
+    }
+
+    /// Get the cached Cursor model list, or `None` if not yet fetched.
+    #[must_use]
+    pub fn cached_cursor_models(&self) -> Option<Vec<CursorModel>> {
+        Self::lock(&self.cursor_models).clone()
+    }
+
+    /// Replace the cached Cursor model list.
+    pub fn set_cursor_models(&self, models: Vec<CursorModel>) {
+        let mut guard = Self::lock(&self.cursor_models);
+        *guard = Some(models);
+    }
+
+    /// Drop the cached Cursor model list so the next request re-fetches.
+    pub fn invalidate_cursor_models(&self) {
+        let mut guard = Self::lock(&self.cursor_models);
+        *guard = None;
     }
 
     /// Snapshot of the current configuration. Cheap clone of the few hundred
@@ -131,6 +154,9 @@ mod tests {
 
     fn test_config() -> Config {
         Config {
+            agent: crate::domain::AgentKind::default(),
+            model: "opus".into(),
+            effort: Some("medium".into()),
             system_prompt: "sys".into(),
             actions: vec![QuickAction::new("en", "EN", "translate")],
         }
@@ -148,6 +174,9 @@ mod tests {
     fn replace_config_swaps_value() {
         let s = AppState::new(test_config());
         let replacement = Config {
+            agent: crate::domain::AgentKind::default(),
+            model: "opus".into(),
+            effort: Some("medium".into()),
             system_prompt: "new prompt".into(),
             actions: vec![
                 QuickAction::new("a", "A", "p1"),
