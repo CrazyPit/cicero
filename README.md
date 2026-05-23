@@ -2,7 +2,7 @@
 
 A hotkey-driven text transformer for macOS. Select text in any application, press a global hotkey, and a floating window opens with the selection already loaded. Type an instruction or press ⌘1–⌘9 to fire a preconfigured action (translate, fix grammar, rewrite, shorten, …). The output streams in; plain Enter pastes it back over the original selection.
 
-Built in Rust on top of Tauri 2. The LLM backend shells out to one of three console agents — **Claude Code**, **OpenAI Codex**, or **Cursor Agent** — picked from a dropdown in the header. No API key needed: Cicero reuses whichever subscription you have already logged into for each CLI.
+Built in Rust on top of Tauri 2. The LLM backend shells out to one of three console agents — **Claude Code**, **OpenAI Codex**, or **Cursor Agent** — picked from a dropdown in the header. No API key needed: Cicero reuses whichever subscription you have already logged into for each CLI. The agent-driver code lives in a sibling crate, [`agentmux`](https://github.com/CrazyPit/agentmux), so the same machinery can be reused by other Rust tools.
 
 ## Build & run
 
@@ -84,15 +84,9 @@ The first time Cicero needs either, macOS will prompt. Unsigned dev builds lose 
 
 ```
 src/
-  domain/      Pure data types (AgentKind, QuickAction).
+  domain/      Pure data types (QuickAction).
   config/      ~/.cicero/config.yml loader / writer.
   platform/    macOS I/O: clipboard, synthetic keystrokes, NSWorkspace.
-  llm/
-    mod.rs        LlmProvider trait + build_provider factory.
-    process.rs    Shared subprocess + JSONL stream driver.
-    claude_cli.rs Claude-specific argv + stream parser.
-    codex_cli.rs  Codex-specific argv + stream parser + auth detection.
-    cursor_cli.rs Cursor-specific argv + stream parser + live model fetch.
   app/         AppState shared across handlers.
   ui/          Tauri commands exposed to the WebView.
   lib.rs       Composition root.
@@ -101,6 +95,10 @@ config/default.yml          Bundled default config (copied on first run).
 capabilities/default.json   Tauri 2 capability grants for the WebView.
 dist/index.html             The frontend — vanilla HTML/CSS/JS, no build step.
 ```
+
+Agent invocation (Claude / Codex / Cursor argv, stream parsers, model
+listing, auth detection, subprocess driver) lives in the
+[`agentmux`](https://github.com/CrazyPit/agentmux) sibling crate.
 
 See [`CLAUDE.md`](./CLAUDE.md) for the engineering rules this codebase follows, [`DESIGN.md`](./DESIGN.md) for the product rationale, and [`CHANGELOG.md`](./CHANGELOG.md) for the per-iteration history.
 

@@ -1,6 +1,6 @@
 [package]
 name = "cicero"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 description = "A hotkey-driven text transformer prototype for macOS."
 publish = false
@@ -43,6 +43,7 @@ multiple_crate_versions = "allow"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+agentmux = { git = "https://github.com/CrazyPit/agentmux", rev = "176131f3ad48e34dfd588eb1b801311b1afb4f03" }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }

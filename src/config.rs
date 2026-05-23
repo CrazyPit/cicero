@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::domain::{AgentKind, QuickAction};
+use agentmux::AgentKind;
+
+use crate::domain::QuickAction;
 
 /// Bundled default config copied to the user's home directory on first
 /// launch. Living in the binary means the prototype does not need an

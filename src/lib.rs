@@ -12,9 +12,11 @@
 //! - [`config`] — user-tunable YAML config loaded from `~/.cicero/`.
 //! - [`platform`] — macOS-specific I/O: clipboard, synthetic keystrokes,
 //!   frontmost-app tracking, selection capture, paste-back.
-//! - [`llm`] — language-model providers (currently the `claude` CLI).
 //! - [`app`] — in-memory state and orchestration of capture/paste sessions.
 //! - [`ui`] — Tauri commands exposed to the HTML/JS frontend.
+//!
+//! Agent invocation (`claude`, `codex`, `cursor-agent`) lives in the
+//! external [`agentmux`] crate; this binary is its only consumer for now.
 //!
 //! The library entry point is [`run`], which the binary's `main` simply
 //! delegates to. Keeping the entry point inside the library means it stays
@@ -23,7 +25,6 @@
 pub mod app;
 pub mod config;
 pub mod domain;
-pub mod llm;
 pub mod platform;
 pub mod ui;
 

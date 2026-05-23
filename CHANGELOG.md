@@ -5,6 +5,26 @@ All notable changes to Cicero are recorded here. The format follows
 project intends to follow [Semantic Versioning](https://semver.org/)
 once it carries a real version.
 
+## [0.3.0] — 2026-05-23
+
+### Changed
+
+- **Agent invocation extracted to a separate crate, [`agentmux`].**
+  Everything that used to live in `src/llm/` (Claude / Codex / Cursor
+  subprocess drivers, the shared `process::run` loop, stream parsers,
+  `AgentKind`, model / effort metadata, dynamic Cursor model fetch,
+  Codex auth-mode detection) is now a reusable library at
+  <https://github.com/CrazyPit/agentmux>. Cicero depends on it via git.
+  No user-visible behaviour change — but the codebase is ~700 lines
+  lighter and the agent surface is independently testable and reusable.
+- `AgentKind` now comes from `agentmux` instead of `crate::domain`.
+  The serialised form is unchanged (lower-case `claude` / `codex` /
+  `cursor`); existing `~/.cicero/config.yml` files keep working.
+- Per-agent model entries are now `agentmux::Model` (same JSON shape:
+  `{id, label}`) instead of the in-tree `ModelEntry`.
+
+[`agentmux`]: https://github.com/CrazyPit/agentmux
+
 ## [0.2.0] — 2026-05-22
 
 ### Added
