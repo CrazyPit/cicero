@@ -1,0 +1,17 @@
+# Who may call whom. `cargo xtask check` fails on anything else, and on a module that is missing here.
+# To add an arrow, change this file first and say in the pull request why.
+
+# The modules of Cicero from top to bottom. A module calls only those after it.
+modules = ["startup", "commands", "hotkey", "app", "choice", "platform", "logging", "config", "domain"]
+
+# The outside crates that only these modules may use. So the window, macOS and the settings file can each
+# change without the rest, and `app` can be tested without all three.
+[only]
+tauri = ["startup", "commands", "hotkey"]
+tauri_plugin_global_shortcut = ["startup", "hotkey"]
+objc2 = ["startup", "platform"]
+objc2_app_kit = ["startup", "platform"]
+objc2_core_graphics = ["platform"]
+objc2_foundation = ["platform"]
+serde_norway = ["config"]
+tracing_subscriber = ["logging"]

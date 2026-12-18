@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Installs Cicero from its disk image, as a user would, and starts it at every login of this user.
+# `just install` builds the image first.
+set -euo pipefail
+
+image=$1
+app=/Applications/Cicero.app
+program=$app/Contents/MacOS/cicero
+bundle_id=ai.cicero.prototype
+label=$bundle_id.login
+agent=$HOME/Library/LaunchAgents/$label.plist
+domain=gui/$(id -u)
+
+fingerprint() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
+
+mount=$(mktemp -d)
+trap 'hdiutil detach -quiet "$mount" 2>/dev/null || true; rmdir "$mount" 2>/dev/null || true; rm -rf "$app.new"' EXIT
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$image"
+
+# The whole copy first: a full disk must not leave half an application.
+rm -rf "$app.new"
+ditto "$mount/Cicero.app" "$app.new"
+codesign --verify --deep --strict "$app.new"
+
+before=$([ -d "$app" ] && fingerprint "$app" || true)
+after=$(fingerprint "$app.new")
+
+launchctl bootout "$domain/$label" 2>/dev/null || true
+pkill -f "^$program" || true
+for _ in {1..50}; do pgrep -f "^$program" >/dev/null || break; sleep 0.1; done
+rm -rf "$app"
+mv "$app.new" "$app"
+
+# Without a certificate macOS knows a build by its fingerprint. The permission of the build before does
+# not count for this one, but its switch in System Settings stays on and misleads. So it is cleared.
+if [ -n "$before" ] && [ "$before" != "$after" ]; then
+  tccutil reset Accessibility "$bundle_id" >/dev/null
+  echo "allow Cicero again in System Settings → Privacy & Security → Accessibility"
+fi
+
+# `open` makes Cicero an application of its own, and not a child of launchd with other permissions.
+mkdir -p "$(dirname "$agent")"
+cat >"$agent" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$label</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>$bundle_id</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/bin/open</string>
+		<string>$app</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>
+PLIST
+plutil -lint -s "$agent"
+# This also starts Cicero now, the same way as at a login.
+launchctl bootstrap "$domain" "$agent"
+echo "installed $app from $image"

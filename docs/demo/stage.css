@@ -1,0 +1,58 @@
+/* The stage: a desktop with one drawn window, and Cicero's real one above it. */
+
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { font: 13px -apple-system, "SF Pro Text", system-ui, sans-serif; color: #2a2420; }
+.away { visibility: hidden; }
+
+#desktop { position: absolute; inset: 0; background: #d9cdb8; }
+#menubar {
+  height: 24px; padding: 0 14px;
+  display: flex; align-items: center; gap: 18px;
+  background: rgba(255, 255, 255, 0.55); font-size: 12.5px;
+}
+#menubar .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+#menubar img { height: 14px; }
+
+.titlebar {
+  height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  font-size: 12.5px; font-weight: 600;
+}
+.titlebar i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.titlebar i:nth-child(2) { background: #febc2e; }
+.titlebar i:nth-child(3) { background: #28c840; }
+.titlebar span { flex: 1; text-align: center; margin-right: 60px; }
+
+#mail {
+  position: absolute; left: 22px; top: 42px; width: 796px; height: 548px;
+  background: #fff; border-radius: 10px; overflow: hidden;
+  box-shadow: 0 18px 50px rgba(60, 40, 10, 0.28);
+}
+#mail .titlebar { background: #f1efec; color: #55504a; }
+#mail .field { padding: 9px 22px; border-bottom: 1px solid #ece8e2; font-size: 14px; }
+#mail .field span { display: inline-block; width: 64px; color: #9a938a; }
+#letter { margin: 0; padding: 20px 22px; font-size: 16px; line-height: 1.6; }
+#letter .selected { background: #b5d5ff; border-radius: 2px; }
+#letter .fresh { background: #f6d9c9; border-radius: 2px; }
+
+#cicero {
+  position: absolute; left: 40px; top: 34px; width: 760px;
+  border-radius: 10px; overflow: hidden;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+#cicero .titlebar { background: #2c2c30; color: #b8b8bd; }
+#window { display: block; width: 760px; height: 500px; border: 0; background: #1c1c20; }
+
+#keys {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  display: flex; gap: 8px; padding: 8px 10px;
+  background: rgba(20, 20, 22, 0.86); border-radius: 12px;
+}
+#keys kbd {
+  min-width: 22px; padding: 5px 9px; text-align: center;
+  font: 600 17px -apple-system, system-ui, sans-serif; color: #fff;
+  background: #4a4a50; border-radius: 7px; box-shadow: 0 2px 0 #2a2a2e;
+}
+
+/* A screenshot shows the window alone, on nothing. */
+body.still #desktop, body.still #keys { display: none; }
+body.still #cicero { left: 60px; top: 40px; }

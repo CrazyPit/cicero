@@ -1,220 +1,214 @@
-//! Application orchestration.
+//! What Cicero remembers between a press of the hotkey and the text pasted back, and asking the agent.
 //!
-//! Holds state that lives across the gap between the hotkey firing
-//! (selection captured, source app remembered) and the user finishing
-//! their edit (paste back, or just dismissing). Also tracks the currently
-//! running LLM generation so a fresh prompt can cancel the previous one.
+//! - in: the text captured by `hotkey`, and the wishes of the window from `commands`;
+//! - out: an answer, as [`Event`]s;
+//! - not here: the window and macOS. So `tests/` can run all of this with agents that are scripts.
 
-use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-use agentmux::{Handle as AgentHandle, Model as AgentModel};
+use agentmux::{AgentError, Agents, Event, Handle, Job, Prompt};
+use parking_lot::Mutex;
 
-use crate::config::Config;
-use crate::domain::QuickAction;
+use crate::choice::{Catalogue, Change, ChoiceError, Options};
+use crate::config::{ConfigError, Store};
+use crate::domain::{ActionError, CapturedText, QuickAction, check_actions};
 use crate::platform::Pid;
 
-/// Process-wide state shared between every async/sync handler.
-///
-/// Lives inside an `Arc` managed by Tauri's state container so commands,
-/// the global-shortcut handler, and event emitters can reach it cheaply.
-pub struct AppState {
-    /// PID of the application that owned the most recently captured
-    /// selection, or `None` if no capture is in progress.
-    source_pid: Mutex<Option<Pid>>,
-    /// Text captured by the most recent hotkey press, waiting for the
-    /// frontend to pull it. `None` once consumed.
-    pending_selection: Mutex<Option<String>>,
-    /// Handle to the in-flight LLM generation, if any. Consumed by
-    /// [`Self::cancel_current_generation`].
-    current_generation: Mutex<Option<AgentHandle>>,
-    /// User configuration. Loaded at startup, can be replaced at runtime
-    /// by the settings view (which then persists the new value to
-    /// `~/.cicero/config.yml`).
-    config: Mutex<Config>,
-    /// Cached output of `cursor-agent models`. Populated on first need
-    /// (the call takes a second or two); cleared by
-    /// [`Self::invalidate_cursor_models`].
-    cursor_models: Mutex<Option<Vec<AgentModel>>>,
+/// The state of the program.
+#[derive(Debug)]
+pub struct App {
+    agents: Agents,
+    store: Store,
+    catalogue: Catalogue,
+    /// Where the text came from and will go back to.
+    source: Mutex<Option<Pid>>,
+    /// Waits for the window to fetch it. The window may still be loading when the hotkey fires, and
+    /// would miss an event.
+    captured: Mutex<Option<CapturedText>>,
+    answer: Mutex<Option<Handle>>,
+    last_summons: Mutex<Option<Instant>>,
+    /// What went wrong at the start, for the user.
+    problems: Mutex<Vec<String>>,
 }
 
-impl AppState {
-    /// Construct an empty `AppState` bound to the given [`Config`].
+/// The actions were not saved.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    /// They cannot be told apart.
+    #[error(transparent)]
+    Action(#[from] ActionError),
+    /// The file was not written.
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+}
+
+impl App {
+    /// Starts with these agents and settings.
     #[must_use]
-    pub fn new(config: Config) -> Self {
+    pub fn new(agents: Agents, store: Store) -> Self {
+        let problems = store.mistake().map(str::to_owned).into_iter().collect();
         Self {
-            source_pid: Mutex::new(None),
-            pending_selection: Mutex::new(None),
-            current_generation: Mutex::new(None),
-            config: Mutex::new(config),
-            cursor_models: Mutex::new(None),
+            agents,
+            store,
+            catalogue: Catalogue::default(),
+            source: Mutex::default(),
+            captured: Mutex::default(),
+            answer: Mutex::default(),
+            last_summons: Mutex::default(),
+            problems: Mutex::new(problems),
         }
     }
 
-    /// Get the cached Cursor model list, or `None` if not yet fetched.
+    /// The settings.
     #[must_use]
-    pub fn cached_cursor_models(&self) -> Option<Vec<AgentModel>> {
-        Self::lock(&self.cursor_models).clone()
+    pub const fn store(&self) -> &Store {
+        &self.store
     }
 
-    /// Replace the cached Cursor model list.
-    pub fn set_cursor_models(&self, models: Vec<AgentModel>) {
-        let mut guard = Self::lock(&self.cursor_models);
-        *guard = Some(models);
-    }
-
-    /// Drop the cached Cursor model list so the next request re-fetches.
-    pub fn invalidate_cursor_models(&self) {
-        let mut guard = Self::lock(&self.cursor_models);
-        *guard = None;
-    }
-
-    /// Snapshot of the current configuration. Cheap clone of the few hundred
-    /// bytes the config occupies.
+    /// What the user can choose in the header. Blocks while an agent lists its models.
     #[must_use]
-    pub fn snapshot_config(&self) -> Config {
-        Self::lock(&self.config).clone()
+    pub fn options(&self) -> Options {
+        self.catalogue.options(&self.agents, &self.store)
     }
 
-    /// Current system prompt, cloned.
-    #[must_use]
-    pub fn system_prompt(&self) -> String {
-        Self::lock(&self.config).system_prompt.clone()
+    /// Changes the agent, the model or the effort. Blocks like [`options`](Self::options).
+    pub fn choose(&self, change: Change) -> Result<Options, ChoiceError> {
+        self.catalogue.change(&self.agents, &self.store, change)?;
+        Ok(self.options())
     }
 
-    /// Current action library, cloned.
-    #[must_use]
-    pub fn actions(&self) -> Vec<QuickAction> {
-        Self::lock(&self.config).actions.clone()
+    /// Keeps the user's quick actions, and no other setting: the rest may have changed in the header
+    /// since the window read it.
+    pub fn save_actions(&self, actions: Vec<QuickAction>) -> Result<(), SaveError> {
+        check_actions(&actions)?;
+        self.store.change(|config| config.actions = actions)?;
+        Ok(())
     }
 
-    /// Replace the current configuration. Callers are responsible for
-    /// persisting the new value to disk (typically via [`Config::save`]).
-    pub fn replace_config(&self, new_config: Config) {
-        let mut guard = Self::lock(&self.config);
-        *guard = new_config;
-    }
-
-    /// Record `pid` as the source application for the current capture
-    /// session, replacing any previous value.
-    pub fn set_source_pid(&self, pid: Pid) {
-        let mut guard = Self::lock(&self.source_pid);
-        *guard = Some(pid);
-    }
-
-    /// Take (and clear) the recorded source-application PID.
-    pub fn take_source_pid(&self) -> Option<Pid> {
-        let mut guard = Self::lock(&self.source_pid);
-        guard.take()
-    }
-
-    /// Store `text` as the selection waiting for the frontend to fetch.
-    pub fn set_pending_selection(&self, text: String) {
-        let mut guard = Self::lock(&self.pending_selection);
-        *guard = Some(text);
-    }
-
-    /// Take (and clear) the pending selection text.
-    pub fn take_pending_selection(&self) -> Option<String> {
-        let mut guard = Self::lock(&self.pending_selection);
-        guard.take()
-    }
-
-    /// Store `handle` as the in-flight LLM generation, cancelling any
-    /// previous one.
-    pub fn set_current_generation(&self, handle: AgentHandle) {
-        let previous = {
-            let mut guard = Self::lock(&self.current_generation);
-            guard.replace(handle)
+    /// Asks the agent of the settings. An answer that is still coming is stopped first.
+    pub fn ask(
+        &self,
+        instruction: String,
+        source: String,
+        sink: impl Fn(Event) + Send + 'static,
+    ) -> Result<(), AgentError> {
+        let config = self.store.current();
+        let job = Job {
+            agent: config.agent,
+            model: config.model,
+            effort: config.effort,
+            prompt: Prompt {
+                system: config.system_prompt,
+                instruction,
+                source,
+            },
         };
-        if let Some(prev) = previous {
-            prev.cancel();
+        let mut answer = self.answer.lock();
+        if let Some(previous) = answer.take() {
+            previous.cancel();
+        }
+        *answer = Some(self.agents.run(&job, sink)?);
+        drop(answer);
+        Ok(())
+    }
+
+    /// Stops the answer, if one is coming.
+    pub fn stop(&self) {
+        let answer = self.answer.lock().take();
+        if let Some(answer) = answer {
+            answer.cancel();
         }
     }
 
-    /// Cancel the in-flight generation, if any. Idempotent.
-    pub fn cancel_current_generation(&self) {
-        let taken = {
-            let mut guard = Self::lock(&self.current_generation);
-            guard.take()
-        };
-        if let Some(h) = taken {
-            h.cancel();
+    /// Remembers what the hotkey found. The answer to the text before it is not needed any more.
+    ///
+    /// Without a source the one before stays: our own window was in front, and the text still goes back
+    /// to where it came from.
+    pub(crate) fn begin(&self, captured: CapturedText, source: Option<Pid>) {
+        self.stop();
+        if source.is_some() {
+            *self.source.lock() = source;
         }
+        *self.captured.lock() = Some(captured);
     }
 
-    fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-        m.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The captured text, once.
+    pub(crate) fn take_captured(&self) -> Option<CapturedText> {
+        self.captured.lock().take()
+    }
+
+    /// Where the text goes back to, once.
+    pub(crate) fn take_source(&self) -> Option<Pid> {
+        self.source.lock().take()
+    }
+
+    /// Gives the source back after a paste that failed, so that the user can try again.
+    pub(crate) fn return_source(&self, pid: Pid) {
+        *self.source.lock() = Some(pid);
+    }
+
+    /// Whether the hotkey counts. A held key fires again and again, and each time would press ⌘C.
+    pub(crate) fn is_summoned(&self, pause: Duration) -> bool {
+        let mut last = self.last_summons.lock();
+        let counts = last.is_none_or(|last| last.elapsed() >= pause);
+        if counts {
+            *last = Some(Instant::now());
+        }
+        counts
+    }
+
+    /// Tells the user something when the window opens.
+    pub(crate) fn add_problem(&self, problem: String) {
+        self.problems.lock().push(problem);
+    }
+
+    pub(crate) fn problems(&self) -> Vec<String> {
+        self.problems.lock().clone()
     }
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::domain::QuickAction;
 
-    fn test_config() -> Config {
-        Config {
-            agent: agentmux::AgentKind::default(),
-            model: "opus".into(),
-            effort: Some("medium".into()),
-            system_prompt: "sys".into(),
-            actions: vec![QuickAction::new("en", "EN", "translate")],
-        }
+    fn app() -> App {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open_at(folder.path().join("config.yml")).unwrap();
+        App::new(Agents::in_folders(vec![]), store)
+    }
+
+    fn text(text: &str) -> CapturedText {
+        CapturedText::choose(text.to_owned(), String::new())
     }
 
     #[test]
-    fn snapshot_returns_current_config() {
-        let s = AppState::new(test_config());
-        assert_eq!(s.snapshot_config().system_prompt, "sys");
-        assert_eq!(s.actions().len(), 1);
-        assert_eq!(s.system_prompt(), "sys");
+    fn the_captured_text_is_fetched_once() {
+        let app = app();
+
+        app.begin(text("a"), Some(7));
+
+        assert_eq!(app.take_captured(), Some(text("a")));
+        assert_eq!(app.take_captured(), None);
+        assert_eq!(app.take_source(), Some(7));
+        assert_eq!(app.take_source(), None);
     }
 
     #[test]
-    fn replace_config_swaps_value() {
-        let s = AppState::new(test_config());
-        let replacement = Config {
-            agent: agentmux::AgentKind::default(),
-            model: "opus".into(),
-            effort: Some("medium".into()),
-            system_prompt: "new prompt".into(),
-            actions: vec![
-                QuickAction::new("a", "A", "p1"),
-                QuickAction::new("b", "B", "p2"),
-            ],
-        };
-        s.replace_config(replacement);
-        assert_eq!(s.system_prompt(), "new prompt");
-        assert_eq!(s.actions().len(), 2);
+    fn the_hotkey_over_our_own_window_keeps_the_source() {
+        let app = app();
+
+        app.begin(text("a"), Some(7));
+        app.begin(text("b"), None);
+
+        assert_eq!(app.take_source(), Some(7));
     }
 
     #[test]
-    fn new_state_has_no_source_pid() {
-        let s = AppState::new(test_config());
-        assert_eq!(s.take_source_pid(), None);
-    }
+    fn a_held_hotkey_counts_once() {
+        let app = app();
 
-    #[test]
-    fn set_then_take_returns_value() {
-        let s = AppState::new(test_config());
-        s.set_source_pid(1234);
-        assert_eq!(s.take_source_pid(), Some(1234));
-    }
-
-    #[test]
-    fn take_clears_value() {
-        let s = AppState::new(test_config());
-        s.set_source_pid(1234);
-        let _ = s.take_source_pid();
-        assert_eq!(s.take_source_pid(), None);
-    }
-
-    #[test]
-    fn set_overwrites_previous_value() {
-        let s = AppState::new(test_config());
-        s.set_source_pid(1);
-        s.set_source_pid(2);
-        assert_eq!(s.take_source_pid(), Some(2));
+        assert!(app.is_summoned(Duration::from_secs(60)));
+        assert!(!app.is_summoned(Duration::from_secs(60)));
+        assert!(app.is_summoned(Duration::ZERO));
     }
 }

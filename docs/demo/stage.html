@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cicero: the stage of the recording</title>
+    <link rel="stylesheet" href="stage.css" />
+  </head>
+  <body>
+    <div id="desktop">
+      <div id="menubar">
+        <b>Mail</b><span>File</span><span>Edit</span><span>View</span><span>Message</span>
+        <span class="right"><img src="/icons/tray.svg" alt="Cicero" /><span>Fri 10:42</span></span>
+      </div>
+      <div id="mail">
+        <div class="titlebar"><i></i><i></i><i></i><span>New message</span></div>
+        <div class="field"><span>To</span>Product team</div>
+        <div class="field"><span>Subject</span>Friday's release</div>
+        <p id="letter"></p>
+      </div>
+    </div>
+    <div id="cicero" class="away">
+      <div class="titlebar"><i></i><i></i><i></i><span>Cicero</span></div>
+      <iframe id="window" title="Cicero"></iframe>
+    </div>
+    <div id="keys" class="away"></div>
+    <script type="module" src="stage.js"></script>
+  </body>
+</html>

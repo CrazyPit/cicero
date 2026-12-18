@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="66" viewBox="232 206 560 612">
+  <!-- The column of the application icon, alone. macOS colours it itself: black on a light menu bar,
+       white on a dark one. Only the shape counts. -->
+  <g fill="#000">
+    <rect x="262" y="236" width="500" height="96" rx="28"/>
+    <rect x="312" y="364" width="112" height="296" rx="12"/>
+    <rect x="456" y="364" width="112" height="296" rx="12"/>
+    <rect x="600" y="364" width="112" height="296" rx="12"/>
+    <rect x="262" y="692" width="500" height="96" rx="28"/>
+  </g>
+</svg>

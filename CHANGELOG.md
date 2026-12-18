@@ -5,6 +5,44 @@ All notable changes to Cicero are recorded here. The format follows
 project intends to follow [Semantic Versioning](https://semver.org/)
 once it carries a real version.
 
+## [0.4.0] — unreleased
+
+### Added
+
+- Grok as a fourth agent. Every agent is listed, and those that are not installed are marked.
+- The current models of each agent, asked from the agent itself, with the efforts each model has.
+- The window says what is wrong: a missing permission, a mistake in the settings file, a hotkey that is
+  taken, an agent that does not list its models, a lost connection that is tried again.
+- The hotkey can be set with `hotkey`, and the window can hide on a click elsewhere with `hide_on_blur`.
+- ⌘⏎ pastes the answer whatever is in the prompt, and ⌘⇧C copies it.
+- Without a selection, the text copied last is the source.
+- A new icon, a column, and its plain shape in the menu bar, where macOS colours it to fit.
+- `just install` builds the disk image, installs Cicero from it and starts it at every login.
+- The log is also in `~/.cicero/logs/cicero.log`.
+
+### Fixed
+
+- An answer that broke off looked like a whole one and could be pasted over the text.
+- Agents were not found when Cicero was started from the Dock.
+- Agents went on after Cicero had quit, and their children after a stop.
+- Reading the selection blocked the whole program for up to a second.
+- Pictures and files on the clipboard were lost after a press of the hotkey. The clipboard is now as before,
+  also when pasting fails.
+- Saving the actions took back a change of the agent or the model made meanwhile.
+- A settings file with a mistake ended Cicero without a word. It now runs on the settings it came with, and
+  leaves the file alone.
+- Two actions could have the same id.
+- Esc did nothing during an answer when the cursor was not in the prompt. Enter sent the prompt while an
+  input method was still choosing a word. The hotkey threw away unsaved changes in the settings.
+- The disk image could not be built, because an icon had a size macOS does not know.
+- The user's texts were in the console of the window.
+
+### Changed
+
+- Agents run without tools, or in the strictest mode they have, in an empty folder. Cursor used to run with
+  its approval of every command.
+- The window has no rights but to listen to events.
+
 ## [0.3.0] — 2026-05-23
 
 ### Changed

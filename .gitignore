@@ -40,3 +40,9 @@
 
 # Claude session
 SESSION
+
+# Tools for checking the window
+/node_modules
+
+# Results of cargo-mutants
+/mutants.out*

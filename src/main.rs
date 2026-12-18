@@ -1,6 +1,8 @@
-//! Binary entry point. All logic lives in the library; this file exists
-//! only to satisfy Cargo's `src/main.rs` convention so `cargo run` works.
+//! The program. Everything is in the library, so that tests can reach it.
 
-fn main() {
-    cicero::run();
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    // The reason is in the log.
+    cicero::run().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS)
 }
