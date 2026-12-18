@@ -1,16 +1,14 @@
 [alias]
-lint = "clippy --all-targets --all-features"
-deps-unused = "machete"
+xtask = "run --quiet --package xtask --"
 
-# Produce a distributable macOS bundle: target/release/bundle/macos/Cicero.app
-# and target/release/bundle/dmg/Cicero_<version>_<arch>.dmg (with the drag-to-
-# Applications layout). Requires `cargo install tauri-cli --version "^2.0"
-# --locked` once. See README.md → "Distribution build".
-dist = "tauri build"
+[build]
+# A warning fails the build everywhere, not only in CI.
+warnings = "deny"
 
-# Strict audit mode for this macOS-only Tauri app.
-#
-# The ignored advisories are currently pulled transitively by Tauri:
-# - GTK/glib advisories are Linux-only dependency branches in the lockfile.
-# - unic/proc-macro-error advisories are upstream Tauri utility dependencies.
-audit-strict = "audit --deny warnings --ignore RUSTSEC-2024-0411 --ignore RUSTSEC-2024-0412 --ignore RUSTSEC-2024-0413 --ignore RUSTSEC-2024-0414 --ignore RUSTSEC-2024-0415 --ignore RUSTSEC-2024-0416 --ignore RUSTSEC-2024-0417 --ignore RUSTSEC-2024-0418 --ignore RUSTSEC-2024-0419 --ignore RUSTSEC-2024-0420 --ignore RUSTSEC-2024-0370 --ignore RUSTSEC-2024-0429 --ignore RUSTSEC-2025-0075 --ignore RUSTSEC-2025-0080 --ignore RUSTSEC-2025-0081 --ignore RUSTSEC-2025-0098 --ignore RUSTSEC-2025-0100"
+[registry]
+# Most malicious releases are found and yanked within days. Cargo refuses a version younger than this.
+global-min-publish-age = "14 days"
+
+[resolver]
+incompatible-publish-age = "deny"
+incompatible-rust-versions = "fallback"

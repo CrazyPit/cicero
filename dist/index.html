@@ -4,369 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cicero</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        --bg:           rgba(28, 28, 32, 0.92);
-        --fg:           rgba(255,255,255,0.94);
-        --muted:        rgba(255,255,255,0.50);
-        --divider:      rgba(255,255,255,0.08);
-        --rail-bg:      rgba(255,255,255,0.025);
-        --prompt-bg:    rgba(255,255,255,0.025);
-        --tab-fg:       rgba(255,255,255,0.78);
-        --tab-hover-bg: rgba(255,255,255,0.06);
-        --tab-active-bg:rgba(255,255,255,0.09);
-        --tab-active-fg:#ffffff;
-        --kbd-bg:       rgba(255,255,255,0.10);
-        --kbd-fg:       rgba(255,255,255,0.75);
-        --field-bg:     rgba(0,0,0,0.30);
-        --accent:       #7aa7ff;
-        --sans:         -apple-system, "SF Pro Text", system-ui, sans-serif;
-        --mono:         "SF Mono", "JetBrains Mono", ui-monospace, monospace;
-      }
-
-      * { box-sizing: border-box; }
-      html, body {
-        margin: 0; padding: 0; height: 100%;
-        background: var(--bg); color: var(--fg);
-        font-family: var(--sans); font-size: 13px;
-        overflow: hidden;
-      }
-      body { display: flex; flex-direction: column; }
-
-      /* Header */
-      .header {
-        height: 32px; flex-shrink: 0;
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 0 12px;
-        border-bottom: 1px solid var(--divider);
-        font-size: 10.5px; font-family: var(--mono);
-        letter-spacing: 0.4px;
-        color: var(--muted);
-      }
-      .header .brand {
-        display: flex; align-items: center; gap: 6px;
-        text-transform: uppercase;
-      }
-      .brand .dot {
-        width: 6px; height: 6px; border-radius: 50%;
-        background: var(--accent); opacity: 0.9;
-      }
-      .brand .sep { opacity: 0.5; }
-      .brand .model { opacity: 0.5; text-transform: none; letter-spacing: 0; font-family: var(--mono); }
-
-      /* Body row: rail + main */
-      .body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
-
-      /* Left rail */
-      .rail {
-        width: 220px; flex-shrink: 0;
-        padding: 10px 8px;
-        display: flex; flex-direction: column; gap: 2px;
-        border-right: 1px solid var(--divider);
-        background: var(--rail-bg);
-      }
-      .rail-header {
-        padding: 2px 12px 6px;
-        font-size: 9.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.6px;
-        color: var(--muted);
-        display: flex; justify-content: space-between; align-items: center;
-      }
-      .rail-header .sub { opacity: 0.5; }
-      .rail-spacer { flex: 1; }
-      .rail-footer {
-        padding: 8px 8px 2px;
-        font-size: 10px; color: var(--muted); font-family: var(--mono);
-        letter-spacing: 0.4px;
-        display: flex; flex-direction: column; gap: 4px;
-      }
-      .rail-footer .row { display: flex; justify-content: space-between; }
-      .rail-footer .sub { opacity: 0.6; }
-
-      .action {
-        all: unset; cursor: pointer;
-        display: flex; align-items: flex-start; gap: 10px;
-        padding: 9px 12px; border-radius: 8px;
-        color: var(--tab-fg);
-        font-size: 12.5px; font-weight: 500;
-        transition: background 120ms ease, color 120ms ease;
-      }
-      .action:hover { background: var(--tab-hover-bg); }
-      .action.active { background: var(--tab-active-bg); color: var(--tab-active-fg); }
-      .action .badge {
-        width: 22px; height: 22px; border-radius: 6px;
-        display: inline-flex; align-items: center; justify-content: center;
-        background: var(--kbd-bg); color: var(--kbd-fg);
-        font-size: 10.5px; font-family: var(--mono); font-weight: 600;
-        flex-shrink: 0;
-      }
-      .action.active .badge { background: var(--accent); color: #fff; }
-      .action .label {
-        flex: 1; min-width: 0;
-        white-space: normal; overflow-wrap: anywhere; word-break: break-word;
-        line-height: 1.3; letter-spacing: -0.1px;
-      }
-
-      /* Main column */
-      .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-
-      .pane {
-        flex: 1; min-height: 0;
-        padding: 12px 18px 14px;
-        display: flex; flex-direction: column; gap: 6px;
-      }
-      .pane.source { border-bottom: 1px solid var(--divider); }
-      .pane-header {
-        display: flex; align-items: center; justify-content: space-between;
-        color: var(--muted); font-size: 10.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.6px;
-        min-height: 16px;
-      }
-      .pane-header .lhs { display: flex; align-items: center; gap: 8px; min-width: 0; }
-      .pane-header .meta { opacity: 0.5; text-transform: none; letter-spacing: 0; }
-      .pane-header .action-name {
-        color: var(--accent); font-weight: 600; opacity: 0.9;
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      }
-
-      .source-area, .output-area {
-        all: unset; display: block;
-        width: 100%; flex: 1; min-height: 0;
-        font-size: 14.5px; line-height: 1.45;
-        font-family: var(--sans);
-        color: var(--fg);
-        overflow: auto;
-      }
-      .source-area { opacity: 0.85; resize: none; }
-      .output-area { white-space: pre-wrap; }
-      .output-empty {
-        flex: 1; display: flex; align-items: center;
-        color: var(--muted); font-size: 13px; opacity: 0.5;
-      }
-      .output-empty .kbd { font-family: var(--mono); opacity: 0.85; }
-
-      /* Prompt bar */
-      .prompt-bar {
-        flex-shrink: 0;
-        border-top: 1px solid var(--divider);
-        background: var(--prompt-bg);
-        padding: 10px 14px 12px;
-        display: flex; flex-direction: column; gap: 5px;
-      }
-      .prompt-header {
-        display: flex; align-items: center; justify-content: space-between;
-        color: var(--muted); font-size: 10.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.6px;
-        min-height: 14px;
-      }
-      .prompt-header .hint { opacity: 0.55; }
-      .prompt-field {
-        display: flex; align-items: flex-start; gap: 8px;
-        padding: 8px 12px;
-        background: var(--field-bg);
-        border: 1px solid var(--divider);
-        border-radius: 8px;
-        transition: border-color 120ms ease, box-shadow 120ms ease;
-      }
-      .prompt-field:focus-within {
-        border-color: var(--accent);
-        box-shadow: 0 0 0 3px rgba(122,167,255,0.13);
-      }
-      #prompt {
-        all: unset; display: block;
-        flex: 1; min-width: 0;
-        font-size: 14px; line-height: 1.45;
-        font-family: var(--sans); color: var(--fg);
-        resize: none; overflow: auto;
-        max-height: 80px;
-        transition: opacity 120ms ease;
-      }
-      #prompt.locked {
-        opacity: 0.55;
-        cursor: not-allowed;
-      }
-      .prompt-field.locked {
-        border-color: var(--divider) !important;
-        box-shadow: none !important;
-      }
-
-      .status {
-        display: inline-flex; align-items: center; gap: 6px;
-        color: var(--muted); font-size: 10.5px; font-family: var(--mono);
-      }
-      .status .pulse {
-        width: 6px; height: 6px; border-radius: 50%;
-        background: var(--accent);
-        animation: pulse 1s infinite ease-in-out;
-      }
-      .status.error .pulse { background: #ff6b6b; animation: none; }
-      @keyframes pulse {
-        0%, 100% { opacity: 0.3; }
-        50% { opacity: 1; }
-      }
-
-      /* Icon buttons (header & settings) */
-      .icon-btn {
-        all: unset; cursor: pointer;
-        width: 22px; height: 22px; border-radius: 5px;
-        display: inline-flex; align-items: center; justify-content: center;
-        color: var(--muted); font-size: 13px;
-        transition: background 120ms ease, color 120ms ease;
-      }
-      .icon-btn:hover { background: var(--tab-hover-bg); color: var(--fg); }
-      .header-right { display: flex; align-items: center; gap: 8px; }
-
-      /* Header pickers — agent / model / effort */
-      .header-pills {
-        display: flex; align-items: center; gap: 6px;
-        margin-left: 10px;
-      }
-      .pill-select {
-        all: unset;
-        cursor: pointer;
-        padding: 2px 8px;
-        border-radius: 4px;
-        font-size: 10.5px;
-        font-family: var(--mono);
-        letter-spacing: 0.2px;
-        color: var(--muted);
-        background: transparent;
-        border: 1px solid transparent;
-        transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
-      }
-      .pill-select:hover { color: var(--fg); background: var(--tab-hover-bg); }
-      .pill-select:focus { color: var(--fg); border-color: var(--divider); }
-      .pill-select option { background: #2a2a2e; color: var(--fg); }
-      .pill-select.hidden { display: none; }
-      .header-sep { color: var(--muted); opacity: 0.5; font-size: 10.5px; }
-
-      /* View toggle: only one of .view-main / .view-settings is visible. */
-      .view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-      body[data-view="main"]     .view-settings { display: none; }
-      body[data-view="settings"] .view-main     { display: none; }
-
-      /* Settings view */
-      .settings-header {
-        height: 32px; flex-shrink: 0;
-        display: flex; align-items: center; gap: 8px;
-        padding: 0 12px;
-        border-bottom: 1px solid var(--divider);
-        color: var(--muted); font-size: 10.5px; font-family: var(--mono);
-        letter-spacing: 0.4px;
-      }
-      .settings-header .title { text-transform: uppercase; color: var(--fg); }
-      .settings-header .spacer { flex: 1; }
-
-      .settings-body { flex: 1; display: flex; min-height: 0; overflow: hidden; }
-
-      .settings-list {
-        width: 240px; flex-shrink: 0;
-        padding: 10px 8px;
-        display: flex; flex-direction: column; gap: 2px;
-        border-right: 1px solid var(--divider);
-        background: var(--rail-bg);
-        overflow: auto;
-      }
-      .settings-list .list-header {
-        padding: 2px 12px 6px;
-        font-size: 9.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.6px;
-        color: var(--muted);
-        display: flex; justify-content: space-between; align-items: center;
-      }
-      .settings-list .sub { opacity: 0.55; }
-      .settings-action {
-        all: unset; cursor: pointer;
-        display: flex; align-items: center; gap: 10px;
-        padding: 9px 12px; border-radius: 8px;
-        color: var(--tab-fg);
-        font-size: 12.5px; font-weight: 500;
-      }
-      .settings-action:hover { background: var(--tab-hover-bg); }
-      .settings-action.active { background: var(--tab-active-bg); color: var(--tab-active-fg); }
-      .settings-action .badge {
-        width: 22px; height: 22px; border-radius: 6px;
-        display: inline-flex; align-items: center; justify-content: center;
-        background: var(--kbd-bg); color: var(--kbd-fg);
-        font-size: 10.5px; font-family: var(--mono); font-weight: 600;
-        flex-shrink: 0;
-      }
-      .settings-action.active .badge { background: var(--accent); color: #fff; }
-      .settings-action .label {
-        flex: 1; min-width: 0;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        line-height: 1.3;
-      }
-      .add-action-btn {
-        all: unset; cursor: pointer;
-        margin: 6px 4px 0;
-        padding: 7px 8px; border-radius: 6px;
-        border: 1px dashed var(--divider);
-        color: var(--muted); font-size: 12px;
-        display: flex; align-items: center; gap: 8px;
-        font-family: var(--sans);
-        transition: color 120ms, border-color 120ms;
-      }
-      .add-action-btn:hover { color: var(--fg); border-color: var(--muted); }
-
-      .settings-editor {
-        flex: 1;
-        padding: 16px 18px;
-        display: flex; flex-direction: column; gap: 14px;
-        overflow: auto;
-      }
-      .settings-editor.empty {
-        align-items: center; justify-content: center;
-        color: var(--muted); font-size: 13px; opacity: 0.6;
-      }
-      .field { display: flex; flex-direction: column; gap: 4px; }
-      .field label {
-        font-size: 9.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.6px;
-        color: var(--muted);
-      }
-      .field input, .field textarea {
-        all: unset; display: block;
-        padding: 8px 10px;
-        background: var(--field-bg);
-        border: 1px solid var(--divider);
-        border-radius: 6px;
-        font-size: 13px; line-height: 1.45;
-        color: var(--fg);
-        font-family: var(--sans);
-        transition: border-color 120ms;
-      }
-      .field input:focus, .field textarea:focus { border-color: var(--accent); }
-      .field textarea { resize: vertical; min-height: 80px; }
-      .field input.mono { font-family: var(--mono); font-size: 12px; }
-      .field-hint { margin: 4px 0 0; font-size: 11px; color: var(--muted); font-family: var(--mono); opacity: 0.7; }
-
-      .settings-footer {
-        display: flex; align-items: center; gap: 8px;
-        padding-top: 12px;
-        border-top: 1px solid var(--divider);
-      }
-      .settings-footer .spacer { flex: 1; }
-      .text-btn {
-        all: unset; cursor: pointer;
-        padding: 5px 10px; border-radius: 5px;
-        font-size: 11.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.3px;
-        color: var(--muted);
-        transition: color 120ms ease, background 120ms ease;
-      }
-      .text-btn:hover { color: var(--fg); background: var(--tab-hover-bg); }
-      .text-btn.danger:hover { color: #ff6b6b; }
-      .primary-btn {
-        all: unset; cursor: pointer;
-        padding: 5px 12px; border-radius: 5px;
-        font-size: 11.5px; font-family: var(--mono);
-        text-transform: uppercase; letter-spacing: 0.3px;
-        color: #fff; background: var(--accent);
-      }
-      .primary-btn:hover { filter: brightness(1.1); }
-    </style>
+    <link rel="stylesheet" href="styles.css" />
   </head>
   <body data-view="main">
     <div class="header">
@@ -375,16 +13,21 @@
         <strong>Cicero</strong>
       </div>
       <div class="header-pills">
-        <select id="agent-picker" class="pill-select" title="Agent"></select>
+        <select id="agent" class="pill-select" title="Agent"></select>
         <span class="header-sep">·</span>
-        <select id="model-picker" class="pill-select" title="Model"></select>
-        <span id="effort-sep" class="header-sep">·</span>
-        <select id="effort-picker" class="pill-select" title="Effort"></select>
+        <select id="model" class="pill-select" title="Model"></select>
+        <span id="effort-dot" class="header-sep" hidden>·</span>
+        <select id="effort" class="pill-select" title="Effort" hidden></select>
       </div>
       <div class="header-right">
-        <div id="status-slot"></div>
-        <button id="settings-open" class="icon-btn" title="Settings (⌘,)">⚙</button>
+        <div id="status" role="status"></div>
+        <button id="settings-open" type="button" class="icon-btn" title="Settings (⌘,)">⚙</button>
       </div>
+    </div>
+
+    <div id="problems" class="problems" role="alert" hidden>
+      <div id="problem-lines"></div>
+      <button id="problems-close" type="button" class="icon-btn" title="Close">×</button>
     </div>
 
     <div class="view view-main"><div class="body">
@@ -396,7 +39,9 @@
         <div id="actions"></div>
         <div class="rail-spacer"></div>
         <div class="rail-footer">
-          <div class="row"><span id="footer-cmd-range">⌘1</span><span class="sub">quick action</span></div>
+          <div class="row"><span id="key-range"></span><span class="sub">quick action</span></div>
+          <div class="row"><span>⌘⏎</span><span class="sub">paste back</span></div>
+          <div class="row"><span>⌘⇧C</span><span class="sub">copy output</span></div>
           <div class="row"><span>esc</span><span class="sub">close</span></div>
         </div>
       </div>
@@ -406,7 +51,7 @@
           <div class="pane-header">
             <div class="lhs">
               <span>Source</span>
-              <span class="meta" id="source-meta"></span>
+              <span class="meta" id="source-note"></span>
             </div>
           </div>
           <textarea id="source" class="source-area" spellcheck="false"
@@ -420,20 +65,18 @@
               <span class="action-name" id="output-action"></span>
             </div>
           </div>
-          <div id="output-area" class="output-area"></div>
-          <div id="output-empty" class="output-empty">
-            <span id="output-empty-text">Pick a quick action, or type a prompt below</span>
-          </div>
+          <div id="output" class="output-area"></div>
+          <div id="invitation" class="output-empty"></div>
         </div>
 
         <div class="prompt-bar">
           <div class="prompt-header">
             <span>Prompt</span>
-            <span class="hint" id="prompt-hint">⏎ send · esc close</span>
+            <span class="hint" id="prompt-hint"></span>
           </div>
           <div class="prompt-field">
             <textarea id="prompt" rows="2" spellcheck="false"
-              placeholder="Type — or pick ⌘1–5 on the left.   Shift+⏎ for new line."></textarea>
+              placeholder="Type, or pick an action on the left.   Shift+⏎ for a new line."></textarea>
           </div>
         </div>
       </div>
@@ -441,8 +84,9 @@
 
     <div class="view view-settings">
       <div class="settings-header">
-        <button id="settings-close" class="icon-btn" title="Close (esc)">×</button>
-        <span class="title">Configuration</span>
+        <button id="settings-close" type="button" class="icon-btn" title="Close (esc)">×</button>
+        <span class="title">Quick actions</span>
+        <span id="settings-message" class="settings-message" role="status"></span>
         <span class="spacer"></span>
         <span class="hint">esc to close</span>
       </div>
@@ -452,552 +96,37 @@
             <span>Actions</span>
             <span id="settings-count" class="sub"></span>
           </div>
-          <div id="settings-action-list"></div>
-          <button id="add-action" class="add-action-btn">＋ Add action</button>
+          <div id="settings-actions"></div>
+          <button id="action-add" type="button" class="add-action-btn">＋ Add action</button>
         </aside>
-        <main id="settings-editor" class="settings-editor empty">
-          <span>Select an action on the left, or add a new one.</span>
+        <main class="settings-editor">
+          <div id="editor-empty" class="editor-empty">Select an action on the left, or add a new one.</div>
+          <div id="editor" class="editor" hidden>
+            <div class="field">
+              <label for="edit-name">Name</label>
+              <input id="edit-name" type="text" />
+            </div>
+            <div class="field">
+              <label for="edit-id">Id</label>
+              <input id="edit-id" class="mono" type="text" />
+              <p class="field-hint">Tells one action from another. Each needs its own.</p>
+            </div>
+            <div class="field">
+              <label for="edit-prompt">Prompt</label>
+              <textarea id="edit-prompt" rows="6"></textarea>
+              <p class="field-hint">The model gets it as it is, with the source text after it.</p>
+            </div>
+            <button id="action-remove" type="button" class="text-btn danger">Delete</button>
+          </div>
+          <div class="settings-footer">
+            <span class="spacer"></span>
+            <button id="settings-cancel" type="button" class="text-btn">Cancel</button>
+            <button id="settings-save" type="button" class="primary-btn">Save</button>
+          </div>
         </main>
       </div>
     </div>
 
-    <script>
-      (function () {
-        const T = window.__TAURI__;
-        if (!T || !T.core || !T.event) {
-          console.error("[cicero] Tauri bridge unavailable — check withGlobalTauri");
-          return;
-        }
-        const { invoke } = T.core;
-        const { listen } = T.event;
-
-        const sourceEl    = document.getElementById("source");
-        const sourceMeta  = document.getElementById("source-meta");
-        const promptEl    = document.getElementById("prompt");
-        const promptField = document.querySelector(".prompt-field");
-        const promptHint  = document.getElementById("prompt-hint");
-        const outputArea  = document.getElementById("output-area");
-        const outputEmpty = document.getElementById("output-empty");
-        const outputEmptyText = document.getElementById("output-empty-text");
-        const outputAction = document.getElementById("output-action");
-        const actionsEl   = document.getElementById("actions");
-        const statusSlot  = document.getElementById("status-slot");
-        const footerCmdRange = document.getElementById("footer-cmd-range");
-        const settingsOpenBtn = document.getElementById("settings-open");
-        const settingsCloseBtn = document.getElementById("settings-close");
-        const settingsCountEl = document.getElementById("settings-count");
-        const settingsActionList = document.getElementById("settings-action-list");
-        const settingsEditor = document.getElementById("settings-editor");
-        const addActionBtn = document.getElementById("add-action");
-        const agentPicker = document.getElementById("agent-picker");
-        const modelPicker = document.getElementById("model-picker");
-        const effortPicker = document.getElementById("effort-picker");
-        const effortSep = document.getElementById("effort-sep");
-
-        /** Max number of actions that get a keyboard shortcut (⌘1–⌘9). */
-        const MAX_CMD_BOUND = 9;
-
-        let actions = [];
-        let activeActionId = null;
-        let outputText = "";
-        let generating = false;
-        let generationStartedAt = 0;
-        let statusTimer = null;
-
-        // ─── status indicator ──────────────────────────────────
-        function setStatus(kind, text) {
-          if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
-          if (!kind) { statusSlot.innerHTML = ""; return; }
-          const cls = kind === "error" ? "status error" : "status";
-          statusSlot.innerHTML = `<span class="${cls}"><span class="pulse"></span><span id="status-text">${text}</span></span>`;
-        }
-        function setStatusWithElapsed(label) {
-          setStatus("busy", `${label} 0s`);
-          const textEl = document.getElementById("status-text");
-          statusTimer = setInterval(() => {
-            const s = Math.floor((performance.now() - generationStartedAt) / 1000);
-            if (textEl) textEl.textContent = `${label} ${s}s`;
-          }, 500);
-        }
-
-        // ─── output state ──────────────────────────────────────
-        function clearOutput() {
-          outputText = "";
-          outputArea.textContent = "";
-          outputEmpty.style.display = "";
-          activeActionId = null;
-          renderActions();
-          renderActionName();
-        }
-        function appendChunk(text) {
-          if (outputText === "") outputEmpty.style.display = "none";
-          outputText += text;
-          outputArea.textContent = outputText;
-          outputArea.scrollTop = outputArea.scrollHeight;
-        }
-        function renderActionName() {
-          const a = actions.find(x => x.id === activeActionId);
-          outputAction.textContent = a ? `· ${a.name}` : "";
-        }
-        function updateSourceMeta() {
-          const words = sourceEl.value.trim() === ""
-            ? 0
-            : sourceEl.value.trim().split(/\s+/).length;
-          sourceMeta.textContent = words > 0 ? `· from selection · ${words}w` : "";
-        }
-        function updatePromptHint() {
-          if (generating) {
-            promptHint.textContent = "esc cancel";
-          } else if (promptEl.value.trim()) {
-            promptHint.textContent = "⏎ send · esc close";
-          } else if (outputText) {
-            promptHint.textContent = "⏎ copy + close · esc close";
-          } else {
-            promptHint.textContent = "⏎ send · esc close";
-          }
-        }
-
-        // ─── actions ───────────────────────────────────────────
-        function renderActions() {
-          actionsEl.innerHTML = "";
-          actions.forEach((a, i) => {
-            const btn = document.createElement("button");
-            btn.className = "action" + (activeActionId === a.id ? " active" : "");
-            const badgeText = i < MAX_CMD_BOUND ? `⌘${i + 1}` : "·";
-            btn.innerHTML = `
-              <span class="badge"></span>
-              <span class="label"></span>
-            `;
-            btn.querySelector(".badge").textContent = badgeText;
-            btn.querySelector(".label").textContent = a.name;
-            btn.addEventListener("click", () => runAction(a));
-            actionsEl.appendChild(btn);
-          });
-          updateCmdRangeHint();
-        }
-        function updateCmdRangeHint() {
-          const n = Math.min(actions.length, MAX_CMD_BOUND);
-          footerCmdRange.textContent = n <= 1 ? `⌘${n || 1}` : `⌘1–${n}`;
-          if (outputEmptyText) {
-            outputEmptyText.textContent = n > 0
-              ? `Pick ⌘1${n > 1 ? `–⌘${n}` : ""}, or type a prompt below`
-              : "Type a prompt below";
-          }
-        }
-        async function loadActions() {
-          try {
-            actions = await invoke("get_actions");
-            console.log("[cicero] loaded", actions.length, "actions");
-            renderActions();
-          } catch (err) {
-            console.error("[cicero] get_actions failed", err);
-          }
-        }
-        function runAction(action) {
-          promptEl.value = action.prompt;
-          activeActionId = action.id;
-          renderActions();
-          renderActionName();
-          submitGeneration(action.prompt);
-        }
-
-        // ─── selection pull ────────────────────────────────────
-        async function fetchPendingSelection() {
-          try {
-            const text = await invoke("take_pending_selection");
-            if (text === null || text === undefined) return;
-            sourceEl.value = text;
-            updateSourceMeta();
-            clearOutput();
-            promptEl.value = "";
-            updatePromptHint();
-            requestAnimationFrame(() => {
-              promptEl.focus();
-            });
-          } catch (err) {
-            console.error("[cicero] take_pending_selection failed", err);
-          }
-        }
-
-        // ─── generation lifecycle ─────────────────────────────
-        function lockPrompt() {
-          promptEl.readOnly = true;
-          promptEl.classList.add("locked");
-          promptField.classList.add("locked");
-        }
-        function unlockPrompt({ clear }) {
-          promptEl.readOnly = false;
-          promptEl.classList.remove("locked");
-          promptField.classList.remove("locked");
-          if (clear) promptEl.value = "";
-          requestAnimationFrame(() => promptEl.focus());
-        }
-        function submitGeneration(instruction) {
-          console.log("[cicero] submit:", instruction);
-          clearOutputForRun();
-          generating = true;
-          generationStartedAt = performance.now();
-          lockPrompt();
-          setStatusWithElapsed("thinking…");
-          updatePromptHint();
-          invoke("submit_prompt", {
-            source: sourceEl.value,
-            instruction,
-          }).catch(err => {
-            console.error("[cicero] submit_prompt failed", err);
-            setStatus("error", String(err));
-            generating = false;
-            unlockPrompt({ clear: false });
-            updatePromptHint();
-          });
-        }
-        function clearOutputForRun() {
-          outputText = "";
-          outputArea.textContent = "";
-          outputEmpty.style.display = "none";
-        }
-        async function pasteAndClose() {
-          try {
-            await invoke("paste_back", { text: outputText });
-          } catch (err) {
-            console.error("[cicero] paste_back failed", err);
-            setStatus("error", String(err));
-          }
-        }
-        async function cancelAndClose() {
-          try {
-            await invoke("cancel");
-          } catch (err) {
-            console.error("[cicero] cancel failed", err);
-          }
-        }
-        async function cancelGenerationOnly() {
-          try {
-            await invoke("cancel_generation");
-          } catch (err) {
-            console.error("[cicero] cancel_generation failed", err);
-          }
-        }
-
-        // ─── LLM event stream ─────────────────────────────────
-        let evtCount = 0;
-        const evtCounterEl = document.getElementById("evt-counter");
-        listen("llm-event", (e) => {
-          const ev = e.payload;
-          evtCount += 1;
-          if (evtCounterEl) evtCounterEl.textContent = `evt ${evtCount} · ${ev && ev.type || "?"}`;
-          console.log("[cicero] llm-event:", ev);
-          if (!ev || !ev.type) return;
-          switch (ev.type) {
-            case "chunk":
-              if (!generating) generating = true;
-              if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
-              setStatus("busy", "streaming…");
-              appendChunk(ev.text);
-              break;
-            case "done":
-              generating = false;
-              setStatus(null);
-              unlockPrompt({ clear: true });
-              updatePromptHint();
-              break;
-            case "cancelled":
-              generating = false;
-              setStatus(null);
-              unlockPrompt({ clear: false });
-              updatePromptHint();
-              break;
-            case "error":
-              generating = false;
-              setStatus("error", ev.message || "error");
-              unlockPrompt({ clear: false });
-              updatePromptHint();
-              break;
-          }
-        });
-        listen("selection-ready", () => {
-          // Hotkey-fire always returns the user to the main view, even if
-          // they were configuring settings.
-          if (document.body.dataset.view !== "main") closeSettings({ reload: false });
-          fetchPendingSelection();
-        });
-
-        // ─── settings view ─────────────────────────────────────
-        // Working copy of the config while editing. Committed back to disk
-        // on Save; discarded on Esc / Cancel.
-        let draftConfig = null;
-        let selectedActionIdx = null;
-
-        async function openSettings() {
-          if (generating) return;
-          try {
-            draftConfig = await invoke("get_config");
-          } catch (err) {
-            console.error("[cicero] get_config failed", err);
-            return;
-          }
-          selectedActionIdx = draftConfig.actions.length > 0 ? 0 : null;
-          renderSettingsList();
-          renderSettingsEditor();
-          document.body.dataset.view = "settings";
-        }
-
-        function closeSettings({ reload }) {
-          document.body.dataset.view = "main";
-          draftConfig = null;
-          selectedActionIdx = null;
-          if (reload) {
-            loadActions();
-          }
-        }
-
-        function renderSettingsList() {
-          settingsActionList.innerHTML = "";
-          if (!draftConfig) return;
-          settingsCountEl.textContent = String(draftConfig.actions.length);
-          draftConfig.actions.forEach((a, i) => {
-            const btn = document.createElement("button");
-            btn.className = "settings-action" + (i === selectedActionIdx ? " active" : "");
-            const badgeText = i < MAX_CMD_BOUND ? `⌘${i + 1}` : "·";
-            btn.innerHTML = `<span class="badge"></span><span class="label"></span>`;
-            btn.querySelector(".badge").textContent = badgeText;
-            btn.querySelector(".label").textContent = a.name || "(unnamed)";
-            btn.addEventListener("click", () => {
-              selectedActionIdx = i;
-              renderSettingsList();
-              renderSettingsEditor();
-            });
-            settingsActionList.appendChild(btn);
-          });
-        }
-
-        function renderSettingsEditor() {
-          if (!draftConfig || selectedActionIdx === null
-              || selectedActionIdx >= draftConfig.actions.length) {
-            settingsEditor.className = "settings-editor empty";
-            settingsEditor.innerHTML = "<span>Select an action on the left, or add a new one.</span>";
-            return;
-          }
-          const a = draftConfig.actions[selectedActionIdx];
-          settingsEditor.className = "settings-editor";
-          settingsEditor.innerHTML = `
-            <div class="field">
-              <label>Name</label>
-              <input id="edit-name" type="text" />
-            </div>
-            <div class="field">
-              <label>Id</label>
-              <input id="edit-id" class="mono" type="text" />
-              <p class="field-hint">Stable identifier, lower-case ASCII, no spaces.</p>
-            </div>
-            <div class="field">
-              <label>Prompt</label>
-              <textarea id="edit-prompt" rows="6"></textarea>
-              <p class="field-hint">Sent to the model verbatim, with the source text appended.</p>
-            </div>
-            <div class="settings-footer">
-              <button id="delete-action" class="text-btn danger">Delete</button>
-              <span class="spacer"></span>
-              <button id="cancel-settings" class="text-btn">Cancel</button>
-              <button id="save-settings" class="primary-btn">Save</button>
-            </div>
-          `;
-          const nameInput = document.getElementById("edit-name");
-          const idInput = document.getElementById("edit-id");
-          const promptInput = document.getElementById("edit-prompt");
-          nameInput.value = a.name;
-          idInput.value = a.id;
-          promptInput.value = a.prompt;
-          nameInput.addEventListener("input", () => {
-            draftConfig.actions[selectedActionIdx].name = nameInput.value;
-            renderSettingsList();
-          });
-          idInput.addEventListener("input", () => {
-            draftConfig.actions[selectedActionIdx].id = idInput.value;
-          });
-          promptInput.addEventListener("input", () => {
-            draftConfig.actions[selectedActionIdx].prompt = promptInput.value;
-          });
-          document.getElementById("delete-action").addEventListener("click", deleteSelectedAction);
-          document.getElementById("cancel-settings").addEventListener("click", () => closeSettings({ reload: false }));
-          document.getElementById("save-settings").addEventListener("click", saveSettings);
-        }
-
-        function deleteSelectedAction() {
-          if (!draftConfig || selectedActionIdx === null) return;
-          draftConfig.actions.splice(selectedActionIdx, 1);
-          if (selectedActionIdx >= draftConfig.actions.length) {
-            selectedActionIdx = draftConfig.actions.length > 0
-              ? draftConfig.actions.length - 1
-              : null;
-          }
-          renderSettingsList();
-          renderSettingsEditor();
-        }
-
-        function addAction() {
-          if (!draftConfig) return;
-          const fresh = { id: "new", name: "New action", prompt: "" };
-          draftConfig.actions.push(fresh);
-          selectedActionIdx = draftConfig.actions.length - 1;
-          renderSettingsList();
-          renderSettingsEditor();
-        }
-
-        async function saveSettings() {
-          if (!draftConfig) return;
-          // Basic validation: trim ids/names; reject empty ids.
-          for (const a of draftConfig.actions) {
-            a.id = (a.id || "").trim();
-            a.name = (a.name || "").trim() || a.id;
-            if (!a.id) {
-              alert("Each action needs an id.");
-              return;
-            }
-          }
-          try {
-            await invoke("update_config", { config: draftConfig });
-          } catch (err) {
-            console.error("[cicero] update_config failed", err);
-            alert("Save failed: " + err);
-            return;
-          }
-          closeSettings({ reload: true });
-        }
-
-        settingsOpenBtn.addEventListener("click", openSettings);
-        settingsCloseBtn.addEventListener("click", () => closeSettings({ reload: false }));
-        addActionBtn.addEventListener("click", addAction);
-
-        // ─── key bindings ─────────────────────────────────────
-        // ⌘1–5 anywhere in the window
-        document.addEventListener("keydown", (event) => {
-          // ⌘, — toggle settings (anywhere)
-          if (event.metaKey && event.key === "," && !event.shiftKey && !event.altKey) {
-            event.preventDefault();
-            if (document.body.dataset.view === "settings") {
-              closeSettings({ reload: false });
-            } else {
-              openSettings();
-            }
-            return;
-          }
-          // ⌘1–⌘9 only in main view, and not while generating
-          if (document.body.dataset.view !== "main") return;
-          if (event.metaKey && !event.shiftKey && !event.altKey) {
-            const n = parseInt(event.key, 10);
-            if (n >= 1 && n <= MAX_CMD_BOUND) {
-              const a = actions[n - 1];
-              if (a) {
-                event.preventDefault();
-                if (generating) return;
-                runAction(a);
-                return;
-              }
-            }
-          }
-        });
-        promptEl.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.metaKey) {
-            event.preventDefault();
-            if (generating) return;
-            const text = promptEl.value.trim();
-            if (text) {
-              submitGeneration(text);
-            } else if (outputText) {
-              pasteAndClose();
-            }
-            return;
-          }
-          if (event.key === "Escape") {
-            event.preventDefault();
-            if (generating) {
-              cancelGenerationOnly();
-            } else {
-              cancelAndClose();
-            }
-          }
-        });
-        sourceEl.addEventListener("input", updateSourceMeta);
-        promptEl.addEventListener("input", updatePromptHint);
-        window.addEventListener("focus", fetchPendingSelection);
-        document.addEventListener("keydown", (event) => {
-          if (event.key !== "Escape") return;
-          if (document.body.dataset.view === "settings") {
-            event.preventDefault();
-            closeSettings({ reload: false });
-            return;
-          }
-          if (!generating) {
-            event.preventDefault();
-            cancelAndClose();
-          }
-        });
-
-        // ─── agent / model / effort pickers ───────────────────
-        function renderAgentOptions(opts) {
-          fillSelect(agentPicker, opts.agents.map(a => ({ value: a.id, label: a.name })), opts.agent);
-          // Models now arrive as {id, label} pairs (label may differ from id for Cursor).
-          fillSelect(modelPicker, opts.models.map(m => ({ value: m.id, label: m.label })), opts.model);
-          if (opts.efforts && opts.efforts.length > 0) {
-            fillSelect(
-              effortPicker,
-              opts.efforts.map(e => ({ value: e, label: e })),
-              opts.effort || opts.efforts[0]
-            );
-            effortPicker.classList.remove("hidden");
-            effortSep.classList.remove("hidden");
-          } else {
-            effortPicker.classList.add("hidden");
-            effortSep.classList.add("hidden");
-          }
-        }
-        function fillSelect(selectEl, options, selected) {
-          selectEl.innerHTML = "";
-          for (const { value, label } of options) {
-            const opt = document.createElement("option");
-            opt.value = value;
-            opt.textContent = label;
-            if (value === selected) opt.selected = true;
-            selectEl.appendChild(opt);
-          }
-        }
-        async function loadAgentOptions() {
-          try {
-            const opts = await invoke("get_agent_options");
-            console.log("[cicero] agent options:", opts);
-            renderAgentOptions(opts);
-          } catch (err) {
-            console.error("[cicero] get_agent_options failed", err);
-          }
-        }
-        async function updateAgentSettings(patch) {
-          try {
-            const opts = await invoke("update_agent_settings", patch);
-            renderAgentOptions(opts);
-          } catch (err) {
-            console.error("[cicero] update_agent_settings failed", err);
-            alert("Settings update failed: " + err);
-            loadAgentOptions();
-          }
-        }
-        agentPicker.addEventListener("change", () => {
-          updateAgentSettings({ agent: agentPicker.value });
-        });
-        modelPicker.addEventListener("change", () => {
-          updateAgentSettings({ model: modelPicker.value });
-        });
-        effortPicker.addEventListener("change", () => {
-          updateAgentSettings({ effort: effortPicker.value });
-        });
-
-        // ─── boot ─────────────────────────────────────────────
-        loadActions();
-        loadAgentOptions();
-        fetchPendingSelection();
-        updateSourceMeta();
-        updatePromptHint();
-      })();
-    </script>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

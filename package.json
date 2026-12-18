@@ -1,0 +1,9 @@
+{
+  "name": "cicero-window",
+  "private": true,
+  "type": "module",
+  "description": "The tools that check the window in dist/. The window itself needs none of this.",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8"
+  }
+}

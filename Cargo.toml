@@ -1,77 +1,226 @@
-[package]
-name = "cicero"
-version = "0.3.0"
+[workspace]
+resolver = "3"
+members = ["xtask"]
+
+[workspace.package]
+version = "0.4.0"
 edition = "2024"
-description = "A hotkey-driven text transformer prototype for macOS."
+rust-version = "1.100"
+license = "LicenseRef-Proprietary"
 publish = false
 
-[lib]
-name = "cicero"
-path = "src/lib.rs"
+# Every dependency is declared here once and taken with `workspace = true`.
+# A new one needs a comment that says what it gives us. See AGENTS.md, "Dependencies".
+[workspace.dependencies]
+# Drives the agents: Claude Code, Codex, Cursor, Grok.
+agentmux = { version = "0.2", git = "https://github.com/CrazyPit/agentmux", rev = "c6790cc2cef935031f80ba2570c2f3a3fbc9bcb7" }
+# The window, the icon in the menu bar, and the bundle.
+tauri = { version = "2.11.1", features = ["tray-icon"] }
+# Makes what `tauri::generate_context!` reads.
+tauri-build = "2.6.1"
+# The hotkey that works in every application.
+tauri-plugin-global-shortcut = "2.3.1"
+# The settings, and what goes to the window and back.
+serde = { version = "1.0.228", features = ["derive"] }
+# The settings file is YAML, because a person edits long texts in it.
+serde_norway = "0.9.42"
+# Derives the error types.
+thiserror = "2.0.18"
+# Locks that cannot be poisoned, so taking one never needs an unwrap.
+parking_lot = "0.12.5"
+# Structured logs.
+tracing = "0.1.44"
+# Writes them to the standard error and to a file.
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+# Calls into macOS, without `unsafe` on our side.
+objc2 = "0.6.4"
+# The clipboard and the application in front.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "NSApplication",
+  "NSPasteboard",
+  "NSPasteboardItem",
+  "NSResponder",
+  "NSRunningApplication",
+  "NSWorkspace",
+  "libc",
+  "std",
+] }
+# Pressing ⌘C and ⌘V.
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+  "CGEvent",
+  "CGEventSource",
+  "CGEventTypes",
+  "CGRemoteOperation",
+  "std",
+] }
+# Text, bytes and lists of macOS.
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "NSArray",
+  "NSData",
+  "NSString",
+  "std",
+] }
+# `xtask` reads `architecture.toml` with it.
+toml = { version = "0.9.8", default-features = false, features = ["parse", "serde", "std"] }
 
-[[bin]]
-name = "cicero"
-path = "src/main.rs"
+# --- tests ---
+# Feeds the settings texts nobody thought of.
+proptest = "1.11.0"
+# Looks at what the window gets.
+serde_json = "1.0.149"
+# Folders that remove themselves.
+tempfile = "3.23.0"
 
-[lints.rust]
-warnings = "deny"
-unsafe_op_in_unsafe_fn = "deny"
+[package]
+name = "cicero"
+description = "Select text anywhere on macOS, press a hotkey, and let a model rewrite it in its place."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+agentmux.workspace = true
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-core-graphics.workspace = true
+objc2-foundation.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_norway.workspace = true
+tauri.workspace = true
+tauri-plugin-global-shortcut.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
 missing_docs = "deny"
-unsafe_code = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+unused_crate_dependencies = "allow" # Fires on every integration test; `cargo xtask` checks unused dependencies.
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
+unused_results = "allow" # `unused_must_use` and `let_underscore_must_use` cover results that matter.
+elided_lifetimes_in_paths = "deny"
+explicit_outlives_requirements = "deny"
+let_underscore_drop = "deny"
+meta_variable_misuse = "deny"
+non_ascii_idents = "forbid"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unnameable_types = "deny"
+future_incompatible = { level = "deny", priority = -1 }
+keyword_idents = { level = "deny", priority = -1 }
+let_underscore = { level = "deny", priority = -1 }
+nonstandard_style = { level = "deny", priority = -1 }
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
 
-[lints.clippy]
-all = { level = "deny", priority = -1 }
-pedantic = { level = "deny", priority = -1 }
-cargo = { level = "deny", priority = -1 }
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "allow"
+bare_urls = "deny"
+invalid_html_tags = "deny"
+unescaped_backticks = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -2 }
+pedantic = { level = "deny", priority = -2 }
+cargo = { level = "deny", priority = -2 }
+nursery = { level = "deny", priority = -2 }
+
+# No panics in production code.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+panic_in_result_fn = "deny"
 todo = "deny"
 unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+unwrap_in_result = "deny"
+exit = "deny"
+
+# No silent number bugs.
+arithmetic_side_effects = "deny"
+integer_division = "deny"
+as_conversions = "deny"
+float_arithmetic = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+
+# No lost errors and no leaked data.
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+map_err_ignore = "deny"
+error_impl_error = "deny"
 dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
-missing_errors_doc = "deny"
-missing_panics_doc = "deny"
-# Allowed: we intentionally use module-level error types per CLAUDE.md.
+use_debug = "deny"
+mem_forget = "deny"
+rc_mutex = "deny"
+mutex_atomic = "deny"
+same_name_method = "deny"
+infinite_loop = "deny"
+verbose_file_reads = "deny"
+filetype_is_file = "deny"
+create_dir = "deny"
+
+# An exception is visible, explained and goes away when it stops being needed.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# Readable code.
+clone_on_ref_ptr = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+wildcard_enum_match_arm = "deny"
+try_err = "deny"
+str_to_string = "deny"
+empty_structs_with_brackets = "deny"
+if_then_some_else_none = "deny"
+semicolon_inside_block = "deny"
+unneeded_field_pattern = "deny"
+mod_module_files = "deny"
+redundant_type_annotations = "deny"
+tests_outside_test_module = "allow" # Integration tests in tests/ are outside a module by design.
+excessive_nesting = "deny"
+
+# Noise: these fight the rules above or our layout.
 module_name_repetitions = "allow"
-# Allowed: Tauri's transitive dependency tree currently pulls several
-# crate versions we do not control directly.
-multiple_crate_versions = "allow"
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
-
-[dependencies]
-agentmux = { git = "https://github.com/CrazyPit/agentmux", rev = "176131f3ad48e34dfd588eb1b801311b1afb4f03" }
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-global-shortcut = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-serde_norway = "0.9"
-dirs = "5"
-thiserror = "2"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-arboard = "3"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = [
-    "NSApplication",
-    "NSPasteboard",
-    "NSResponder",
-    "NSRunningApplication",
-    "NSWorkspace",
-] }
-objc2-foundation = { version = "0.3", features = ["NSString"] }
-core-graphics = "0.24"
-
-[dev-dependencies]
-proptest = "1"
-serial_test = "3"
+missing_errors_doc = "allow" # The error enum documents each case; see AGENTS.md, "Errors".
+multiple_crate_versions = "allow" # `cargo deny` owns duplicate versions.
+cargo_common_metadata = "allow" # Nothing here is published.
+redundant_pub_crate = "allow" # Contradicts rustc's `unreachable_pub`.
+option_if_let_else = "allow"
+significant_drop_tightening = "allow" # Too many false positives on short critical sections.
 
 [profile.release]
-lto = true
+lto = "fat"
 codegen-units = 1
-strip = true
+strip = "debuginfo"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -1,29 +1,28 @@
-# Cicero default configuration.
+# The settings of Cicero, as a new user gets them.
 #
-# On first launch this file is copied to ~/.cicero/config.yml. Cicero never
-# writes to it after that — edit ~/.cicero/config.yml to customise. Delete
-# the user copy to restore defaults on next launch.
+# The copy in ~/.cicero/config.yml is yours: edit it and start Cicero again. Cicero writes it anew when
+# you change something in the window, and comments are lost then. Without the file you get this one.
 
-# Console agent to shell out to. One of: claude, codex, cursor.
-#   - claude: Anthropic Claude Code CLI (the `claude` binary)
-#   - codex:  OpenAI Codex CLI          (the `codex` binary)
-#   - cursor: Cursor Agent              (the `cursor-agent` binary)
+# Who answers: claude, codex, cursor or grok. The program must be installed and signed in.
 agent: claude
 
-# Model identifier passed to the chosen agent. Valid options depend on
-# the agent — pick from the picker in the app, or see AgentKind::models.
+# One of the agent's models. The list in the header shows them all. A model the agent no longer has is
+# replaced by its first one.
 model: opus
 
-# Reasoning / effort level. Omit (or set to ~) for agents that have no
-# effort concept (Cursor uses model-name suffixes like `-thinking`
-# instead). Valid options depend on the agent:
-#   - claude: low | medium | high | xhigh | max
-#   - codex:  minimal | low | medium | high
+# How hard the model thinks, where the agent lets you choose. Claude: low, medium, high, xhigh, max.
+# Without this line the agent decides.
 effort: medium
 
-# Sent ahead of every LLM call. Tells the model how to format its reply.
-# Trim any rituals here and the model may add "Here is..." preambles or
-# quote-wrap the output, which corrupts paste-back.
+# The keys that open Cicero: ctrl, cmd (or super), alt (or option) and shift, then a key such as space,
+# keyA or f5, joined with "+". When they do not work, Cicero says so in its window.
+hotkey: ctrl+super+space
+
+# Whether the window goes away when you click elsewhere. Otherwise it stays on top until esc.
+hide_on_blur: false
+
+# What the model is told before every instruction. Without it, it may say "Here is..." or put the answer
+# in quotes, and that would be pasted too.
 system_prompt: |
   You are a text transformer. The user gives you an instruction and a
   source text. Apply the instruction to the source text and output ONLY
@@ -32,13 +31,10 @@ system_prompt: |
   original language unless the instruction explicitly asks to translate.
   If the source is empty, follow the instruction as written.
 
-# Quick actions shown in the left rail. The first five are bound to
-# ⌘1–⌘5 in the order listed; the rest live in the picker.
-#
-# Fields:
-#   id     — stable identifier (lower-case ASCII, no whitespace)
-#   name   — short label shown next to the ⌘N badge
-#   prompt — instruction passed to the LLM verbatim
+# The buttons on the left. The first nine have the keys ⌘1 to ⌘9, in this order.
+#   id     — tells one action from another, so each needs its own
+#   name   — what the button says
+#   prompt — what the model is asked to do
 actions:
   - id: en
     name: "Translate → English"

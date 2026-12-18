@@ -2,6 +2,12 @@
 
 Working title for a fast, hotkey-driven text transformer for macOS. This document captures the requirements, design decisions, and tradeoffs discussed before any code is written. It is the source of truth for "why does the app behave this way" until superseded by code/tests.
 
+It was written before the code and is kept for its reasons. What Cicero does today is in
+[docs/architecture.md](docs/architecture.md), and that page wins where the two differ. Decided otherwise since:
+a quick action runs at once, the source can be edited, agents on the computer answer instead of an API, and
+there is a list of models. Not built: follow-ups on the previous answer, and a window that does not take the
+focus.
+
 ## Problem
 
 Today, transforming a piece of text via an LLM (fix grammar, translate RU↔EN, rewrite, expand, condense) requires:

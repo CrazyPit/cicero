@@ -1,109 +1,129 @@
-//! System clipboard read/write.
-//!
-//! Wraps the [`arboard`] crate so the rest of the codebase deals in
-//! [`PlatformError`] rather than `arboard::Error`.
-//!
-//! Only UTF-8 text is supported. Save-and-restore operations elsewhere in
-//! the platform layer therefore preserve text contents only; if the user had
-//! an image or RTF on the clipboard it will be lost. This limitation is
-//! acceptable for the prototype and is documented in `DESIGN.md`.
+//! The clipboard.
 
-use arboard::Clipboard;
-use objc2::rc::autoreleasepool;
-use objc2_app_kit::NSPasteboard;
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardWriting};
+use objc2_foundation::{NSArray, NSData, NSString};
 
 use super::PlatformError;
 
-/// Monotonically increasing token of the system pasteboard's state.
-///
-/// Returned by [`change_count`]; identical values across two reads mean the
-/// pasteboard contents have not been replaced in between. Crucially this
-/// reflects writes by *any* application — Cicero uses it to detect when a
-/// synthetic ⌘+C has actually been processed by the target app, rather
-/// than guessing with a fixed sleep.
-///
-/// Apple's underlying type is `NSInteger`, which is `isize` on every
-/// platform we target.
-pub type ChangeCount = isize;
+/// The type of plain text. `AppKit` has a constant for it, but reading that takes `unsafe`.
+const TEXT: &str = "public.utf8-plain-text";
 
-/// Read the current change-count of the system general pasteboard.
-///
-/// Used by [`crate::platform::capture`] to wait until the source application
-/// has actually responded to a synthetic ⌘+C, instead of guessing.
-#[must_use]
-pub fn change_count() -> ChangeCount {
-    autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount())
-}
+/// A clipboard. Every application writes to the same one, at any time.
+pub(crate) struct Clipboard(Retained<NSPasteboard>);
 
-/// Read the clipboard as UTF-8 text.
+/// Everything that was on a clipboard, pictures and files included.
 ///
-/// Returns an empty string if the clipboard does not currently contain text
-/// (this is an expected outcome, not an error).
-///
-/// # Errors
-/// Returns [`PlatformError::Clipboard`] if the underlying clipboard service
-/// could not be opened or read for reasons other than "no text available".
-pub fn read() -> Result<String, PlatformError> {
-    let mut cb = Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
-    match cb.get_text() {
-        Ok(text) => Ok(text),
-        Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
-        Err(e) => Err(PlatformError::Clipboard(e.to_string())),
+/// Cicero borrows the clipboard to read a selection and to paste. The user must find it as it was.
+pub(crate) struct Saved(Vec<Contents>);
+
+/// One thing on a clipboard, in every type its application offers.
+type Contents = Vec<(Retained<NSString>, Retained<NSData>)>;
+
+impl Clipboard {
+    /// The one ⌘C writes to.
+    pub(crate) fn system() -> Self {
+        Self(NSPasteboard::generalPasteboard())
     }
-}
 
-/// Replace the clipboard contents with `text`.
-///
-/// # Errors
-/// Returns [`PlatformError::Clipboard`] if the underlying clipboard service
-/// could not be opened or written.
-pub fn write(text: &str) -> Result<(), PlatformError> {
-    let mut cb = Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
-    cb.set_text(text)
-        .map_err(|e| PlatformError::Clipboard(e.to_string()))
+    /// Grows with every change, whoever makes it.
+    pub(crate) fn change_count(&self) -> isize {
+        self.0.changeCount()
+    }
+
+    /// Empty when there is no text.
+    pub(crate) fn text(&self) -> String {
+        let text = self.0.stringForType(&NSString::from_str(TEXT));
+        text.map_or_default(|text| text.to_string())
+    }
+
+    pub(crate) fn set_text(&self, text: &str) -> Result<(), PlatformError> {
+        self.0.clearContents();
+        let is_taken = self
+            .0
+            .setString_forType(&NSString::from_str(text), &NSString::from_str(TEXT));
+        is_taken.then_some(()).ok_or(PlatformError::Clipboard)
+    }
+
+    pub(crate) fn save(&self) -> Saved {
+        let items = self
+            .0
+            .pasteboardItems()
+            .map_or_default(|items| items.to_vec());
+        let contents = |item: &Retained<NSPasteboardItem>| {
+            let types = item.types().to_vec().into_iter();
+            types
+                .filter_map(|kind| item.dataForType(&kind).map(|data| (kind, data)))
+                .collect()
+        };
+        Saved(items.iter().map(contents).collect())
+    }
+
+    pub(crate) fn restore(&self, saved: &Saved) -> Result<(), PlatformError> {
+        self.0.clearContents();
+        if saved.0.is_empty() {
+            return Ok(());
+        }
+        let items = saved.0.iter().map(|contents| {
+            let item = NSPasteboardItem::new();
+            for (kind, data) in contents {
+                item.setData_forType(data, kind);
+            }
+            ProtocolObject::<dyn NSPasteboardWriting>::from_retained(item)
+        });
+        let items: Vec<_> = items.collect();
+        let is_taken = self.0.writeObjects(&NSArray::from_retained_slice(&items));
+        is_taken.then_some(()).ok_or(PlatformError::Clipboard)
+    }
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::unwrap_used)]
-mod tests {
-    //! These tests touch the real macOS clipboard. They are marked with
-    //! `#[ignore]` so CI on a headless box does not run them and clobber
-    //! whatever happens to be on a developer's pasteboard. Run locally with:
-    //!
-    //! ```text
-    //! cargo test --package cicero -- --ignored --test-threads=1
-    //! ```
-
+pub(super) mod tests {
     use super::*;
-    use serial_test::serial;
 
-    #[test]
-    #[ignore = "touches real macOS clipboard"]
-    #[serial]
-    fn write_then_read_roundtrips_ascii() {
-        write("cicero-test-ascii").expect("clipboard write");
-        let got = read().expect("clipboard read");
-        assert_eq!(got, "cicero-test-ascii");
+    /// A clipboard nobody else sees, so that tests leave the developer's alone.
+    pub(crate) fn private() -> Clipboard {
+        Clipboard(NSPasteboard::pasteboardWithUniqueName())
     }
 
     #[test]
-    #[ignore = "touches real macOS clipboard"]
-    #[serial]
-    fn write_then_read_roundtrips_unicode() {
-        // Mixed scripts + emoji + diacritics exercise multi-byte UTF-8
-        // round-tripping through the macOS pasteboard.
-        let sample = "naïve façade — こんにちは 🌍";
-        write(sample).expect("clipboard write");
-        let got = read().expect("clipboard read");
-        assert_eq!(got, sample);
+    fn text_comes_back_as_it_was() {
+        let clipboard = private();
+        let before = clipboard.change_count();
+        assert_eq!(clipboard.text(), "");
+
+        clipboard.set_text("naïve façade — こんにちは 🌍").unwrap();
+
+        assert_eq!(clipboard.text(), "naïve façade — こんにちは 🌍");
+        assert!(clipboard.change_count() > before);
     }
 
     #[test]
-    #[ignore = "touches real macOS clipboard"]
-    #[serial]
-    fn read_returns_empty_after_writing_empty_string() {
-        write("").expect("clipboard write");
-        let got = read().expect("clipboard read");
-        assert_eq!(got, "");
+    fn a_picture_survives_being_borrowed() {
+        let clipboard = private();
+        let picture = NSString::from_str("public.png");
+        let bytes = NSData::with_bytes(b"not really a picture");
+        clipboard.0.clearContents();
+        assert!(clipboard.0.setData_forType(Some(&bytes), &picture));
+
+        let saved = clipboard.save();
+        clipboard.set_text("borrowed").unwrap();
+        clipboard.restore(&saved).unwrap();
+
+        assert_eq!(clipboard.text(), "");
+        let kept = clipboard.0.dataForType(&picture).unwrap();
+        assert_eq!(kept.to_vec(), b"not really a picture");
+    }
+
+    #[test]
+    fn an_empty_clipboard_is_empty_again() {
+        let clipboard = private();
+
+        let saved = clipboard.save();
+        clipboard.set_text("borrowed").unwrap();
+        clipboard.restore(&saved).unwrap();
+
+        assert_eq!(clipboard.text(), "");
     }
 }
